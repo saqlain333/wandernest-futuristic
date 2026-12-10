@@ -1,0 +1,11 @@
+/* Shared accessible glass typography; screen only preserves print layout. */
+@media screen {
+body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1,h2,h3{font-family:Manrope,Inter,system-ui,sans-serif}
+button,input,select,textarea{font-family:inherit}
+.glass{background:linear-gradient(135deg,rgba(18,43,49,.52),rgba(18,43,49,.30));border-color:rgba(255,255,255,.58);backdrop-filter:blur(10px) saturate(120%);-webkit-backdrop-filter:blur(10px) saturate(120%)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:3px}
+select option{background:#173c42;color:#fff}
+@media(max-width:760px){header{flex-wrap:wrap;gap:12px}header a,header button{min-height:44px;display:inline-flex;align-items:center}input,select,textarea{font-size:16px}}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
