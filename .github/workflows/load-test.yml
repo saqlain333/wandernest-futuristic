@@ -1,0 +1,24 @@
+name: Isolated load regression
+on:
+  push:
+    branches: [main]
+    paths: ['prototype/**', 'tests/load-static.mjs', '.github/workflows/load-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/load-static.mjs | tee load-results.jsonl
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-load-results
+          path: load-results.jsonl
