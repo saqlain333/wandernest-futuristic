@@ -28,3 +28,14 @@ textarea::placeholder,input::placeholder { color:#e1e9e9; opacity:1; }
 @media(max-width:760px){header nav{flex-wrap:wrap;row-gap:4px}header nav a{min-height:44px;display:inline-flex;align-items:center}header{max-width:calc(100% - 24px)} }
 @media(max-width:360px){.calendar{padding:10px}.cal-grid{gap:2px}}
 }
+
+/* Keep glass legible over bright scenery; retain clear photographic hero. */
+@media screen {
+form.glass,.panel.glass,.calendar{background:linear-gradient(135deg,rgba(15,39,46,.76),rgba(15,39,46,.62))!important}
+.glass button:not(.white):not(.primary):not([aria-pressed=true]),a.action{background-color:rgba(15,39,46,.65)}
+.glass button.tile{background-color:transparent}
+.glass button[aria-pressed=true],.glass button.white,.glass button.primary{color:#15363b;text-shadow:none}
+textarea{color:#fff;line-height:1.6}
+@media(max-width:760px){.actions button,.examples button,.daynav button,a.action{min-height:44px}.mobile-links a{min-height:44px;display:inline-flex;align-items:center}.grid>*{min-width:0}.calendar .cal-grid button{min-height:38px}}
+@media(forced-colors:active){.glass,dialog,.calendar{background:Canvas!important;color:CanvasText!important;border:1px solid CanvasText!important;text-shadow:none!important;backdrop-filter:none!important}.glass button{border:1px solid ButtonText}}
+}
