@@ -9,3 +9,10 @@ select option{background:#173c42;color:#fff}
 @media(max-width:760px){header{flex-wrap:wrap;gap:12px}header a,header button{min-height:44px;display:inline-flex;align-items:center}input,select,textarea{font-size:16px}}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Lighter clear glass; preserve contrast with a subtle text shadow. */
+@media screen {
+.glass,dialog{background:linear-gradient(135deg,rgba(18,43,49,.26),rgba(18,43,49,.12))!important;backdrop-filter:blur(6px) saturate(125%)!important;-webkit-backdrop-filter:blur(6px) saturate(125%)!important;border-color:rgba(255,255,255,.55);text-shadow:0 1px 3px rgba(0,0,0,.65)}
+.glass button,.glass input,.glass select{background-color:rgba(18,43,49,.20)}
+.glass button.primary,.glass button.white,.days button[aria-pressed=true]{background-color:rgba(230,250,245,.85);color:#15363b;text-shadow:none}
+}
