@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 /* Shared accessible glass typography; screen only preserves print layout. */
 @media screen {
 body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -15,4 +16,15 @@ select option{background:#173c42;color:#fff}
 .glass,dialog{background:linear-gradient(135deg,rgba(18,43,49,.26),rgba(18,43,49,.12))!important;backdrop-filter:blur(6px) saturate(125%)!important;-webkit-backdrop-filter:blur(6px) saturate(125%)!important;border-color:rgba(255,255,255,.55);text-shadow:0 1px 3px rgba(0,0,0,.65)}
 .glass button,.glass input,.glass select{background-color:rgba(18,43,49,.20)}
 .glass button.primary,.glass button.white,.days button[aria-pressed=true]{background-color:rgba(230,250,245,.85);color:#15363b;text-shadow:none}
+}
+
+/* Shared controls and navigation; never affect PDF output. */
+@media screen {
+header, .calendar { -webkit-backdrop-filter:blur(12px) saturate(125%); backdrop-filter:blur(12px) saturate(125%); }
+header a, header button { touch-action:manipulation; }
+.calendar { background:linear-gradient(135deg,#173c46f2,#173c42d9); }
+.calendar button[aria-pressed=true] { background:#e6faf5; color:#15363b; text-shadow:none; }
+textarea::placeholder,input::placeholder { color:#e1e9e9; opacity:1; }
+@media(max-width:760px){header nav{flex-wrap:wrap;row-gap:4px}header nav a{min-height:44px;display:inline-flex;align-items:center}header{max-width:calc(100% - 24px)} }
+@media(max-width:360px){.calendar{padding:10px}.cal-grid{gap:2px}}
 }
