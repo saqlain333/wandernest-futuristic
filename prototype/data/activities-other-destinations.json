@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "activities": [
+    {
+      "id": "starter-1",
+      "country": "Bali",
+      "city": "Ubud",
+      "name": "Kintamani & Tegenungan Waterfall",
+      "description": "Explore the volcanic landscape around Mount Batur from Kintamani viewpoints and visit Tegenungan Waterfall near Ubud. Waterfall access involves steps and can be slippery.",
+      "highlights": [
+        "Mount Batur views",
+        "Tegenungan Waterfall"
+      ],
+      "duration": "Full day with transfers",
+      "restrictions": "Check weather and walking conditions",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    },
+    {
+      "id": "starter-2",
+      "country": "Vietnam",
+      "city": "Da Nang",
+      "name": "Ba Na Hills & Golden Bridge",
+      "description": "Ride the cable car to the mountain resort, explore the Golden Bridge and French Village, and visit available gardens and entertainment areas.",
+      "highlights": [
+        "Cable car",
+        "Golden Bridge",
+        "French Village"
+      ],
+      "duration": "Full day",
+      "restrictions": "Check cable car operations and attraction closures",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    },
+    {
+      "id": "starter-3",
+      "country": "Hong Kong",
+      "city": "Hong Kong",
+      "name": "Victoria Peak",
+      "description": "Visit the Peak for views of Victoria Harbour and the skyline. Explore public viewpoints or booked observation facilities.",
+      "highlights": [
+        "Harbour views",
+        "Skyline"
+      ],
+      "duration": "Half day",
+      "restrictions": "Visibility depends on weather",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    },
+    {
+      "id": "starter-4",
+      "country": "Macau",
+      "city": "Macau",
+      "name": "Historic Centre Tour",
+      "description": "Explore Senado Square, the Ruins of St. Paul's and nearby historic streets on a walking-oriented sightseeing route.",
+      "highlights": [
+        "Senado Square",
+        "Ruins of St. Paul's"
+      ],
+      "duration": "Half day",
+      "restrictions": "Allow walking time and check site access",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    },
+    {
+      "id": "starter-5",
+      "country": "Baku",
+      "city": "Baku",
+      "name": "Old City Tour",
+      "description": "Explore Icherisheher, its historic lanes and architecture, with possible visits to the Maiden Tower and Palace of the Shirvanshahs according to booked admissions.",
+      "highlights": [
+        "Old City",
+        "Historic architecture"
+      ],
+      "duration": "Half day",
+      "restrictions": "Check museum opening hours",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    },
+    {
+      "id": "starter-6",
+      "country": "Sri Lanka",
+      "city": "Sigiriya",
+      "name": "Sigiriya Lion Rock",
+      "description": "Explore the ancient rock fortress, gardens and archaeological remains. The ascent involves numerous stairs and exposed sections.",
+      "highlights": [
+        "Rock fortress",
+        "Ancient gardens"
+      ],
+      "duration": "Half day",
+      "restrictions": "Heat, stairs and mobility limitations",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    },
+    {
+      "id": "starter-7",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Dubai Frame",
+      "description": "Visit the landmark frame in Zabeel Park, with exhibitions and elevated views across older and newer districts of Dubai.",
+      "highlights": [
+        "Skyline views",
+        "Exhibitions"
+      ],
+      "duration": "Allow 1–2 hours plus transfers",
+      "restrictions": "Check timed admission and operating hours",
+      "transport": "Confirm supplier and route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "routing": "Confirm travel times before combining with other activities",
+      "photo": null,
+      "status": "draft; general knowledge, supplier verification pending"
+    }
+  ]
+}
