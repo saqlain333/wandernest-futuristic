@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "country": "Thailand",
+  "status": "draft-general-knowledge-supplier-verification-pending",
+  "activities": [
+    {
+      "id": "pattaya-coral-island",
+      "city": "Pattaya",
+      "name": "Coral Island Tour",
+      "description": "Travel by boat to Koh Larn, an island off Pattaya, for beach relaxation and swimming. Depending on the selected beach and operator, guests may choose optional water sports such as parasailing, banana boat rides or jet skiing. Sea conditions influence boat operations and the available activities.",
+      "highlights": [
+        "Koh Larn",
+        "Beach time",
+        "Optional water sports"
+      ],
+      "duration": "Half to full day; operator dependent",
+      "transport": "Boat; hotel transfer mode to confirm",
+      "meals": "Confirm selected supplier package",
+      "tickets": "Confirm boat and activity inclusions",
+      "optional": [
+        "Water sports"
+      ],
+      "restrictions": "Weather, swimming ability and operator age or health restrictions",
+      "routing": "Allow time for pier transfers; avoid tight onward flight connections.",
+      "photo": null
+    },
+    {
+      "id": "bangkok-safari-world",
+      "city": "Bangkok",
+      "name": "Safari World and Marine Park",
+      "description": "Explore the drive-through Safari Park and the Marine Park attractions according to the selected admission package. The visit may include animal exhibits and scheduled presentations. Show schedules and available experiences vary, so the itinerary should allow sufficient time for both areas when both are booked.",
+      "highlights": [
+        "Safari Park",
+        "Marine Park"
+      ],
+      "duration": "Typically full day",
+      "transport": "SIC or PVT subject to supplier",
+      "meals": "Confirm lunch inclusion",
+      "tickets": "Confirm admission to both parks",
+      "optional": [
+        "Operator-specific extras"
+      ],
+      "restrictions": "Check opening days and presentation schedules",
+      "routing": "Avoid combining with distant full-day tours.",
+      "photo": null
+    },
+    {
+      "id": "phuket-phi-phi",
+      "city": "Phuket",
+      "name": "Phi Phi Islands Tour",
+      "description": "Explore the limestone island scenery and coastal waters of the Phi Phi archipelago on an operator-selected boat route. Stops may include viewpoints, beaches and snorkeling locations, subject to weather, marine park rules and seasonal closures. Maya Bay access and swimming restrictions must be checked before travel.",
+      "highlights": [
+        "Limestone cliffs",
+        "Island scenery",
+        "Possible snorkeling"
+      ],
+      "duration": "Typically full day",
+      "transport": "Speedboat or other booked vessel",
+      "meals": "Confirm supplier lunch",
+      "tickets": "Confirm national park fees separately",
+      "optional": [
+        "Operator-specific extras"
+      ],
+      "restrictions": "Sea conditions, park closures and boat safety restrictions",
+      "routing": "Avoid scheduling on arrival or departure day.",
+      "photo": null
+    }
+  ]
+}
