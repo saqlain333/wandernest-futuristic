@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "source": "User-supplied supplier itinerary summaries, 31 October 2026",
+  "packages": [
+    {
+      "id": "th-fit-7n",
+      "nights": 7,
+      "route": [
+        [
+          "Krabi",
+          2
+        ],
+        [
+          "Phuket",
+          3
+        ],
+        [
+          "Bangkok",
+          2
+        ]
+      ],
+      "activities": [
+        [
+          "Krabi Four Islands speedboat",
+          "SIC",
+          "Lunch",
+          "National park fees excluded"
+        ],
+        [
+          "Phuket City + Medium Tiger",
+          "PVT"
+        ],
+        [
+          "Phi Phi speedboat",
+          "SIC",
+          "Lunch",
+          "National park fees excluded"
+        ],
+        [
+          "Siam Niramit",
+          "SIC",
+          "Dinner"
+        ],
+        [
+          "Rafting Program C",
+          "SIC"
+        ],
+        [
+          "Safari World",
+          "SIC",
+          "Lunch"
+        ]
+      ],
+      "breakfast": "Daily",
+      "airportAndIntercityTransfers": "PVT",
+      "status": "Historical supplier itinerary summary; current availability and inclusions require reconfirmation",
+      "dayAllocation": null
+    },
+    {
+      "id": "th-fit-6n",
+      "nights": 6,
+      "route": [
+        [
+          "Krabi",
+          2
+        ],
+        [
+          "Phuket",
+          4
+        ]
+      ],
+      "activities": [
+        [
+          "Krabi Four Islands speedboat",
+          "SIC",
+          "Lunch",
+          "National park fees excluded"
+        ],
+        [
+          "Phuket City + Medium Tiger",
+          "PVT"
+        ],
+        [
+          "Phi Phi speedboat",
+          "SIC",
+          "Lunch",
+          "National park fees excluded"
+        ],
+        [
+          "Siam Niramit",
+          "SIC",
+          "Dinner"
+        ],
+        [
+          "Rafting Program C",
+          "SIC"
+        ]
+      ],
+      "breakfast": "Daily",
+      "airportAndIntercityTransfers": "PVT",
+      "status": "Historical supplier itinerary summary; current availability and inclusions require reconfirmation",
+      "dayAllocation": null
+    },
+    {
+      "id": "th-group-4n",
+      "nights": 4,
+      "route": [
+        [
+          "Pattaya",
+          3
+        ],
+        [
+          "Bangkok",
+          1
+        ]
+      ],
+      "activities": [
+        [
+          "Coral Island",
+          "SIC",
+          "Lunch"
+        ],
+        [
+          "Alcazar",
+          "PVT"
+        ],
+        [
+          "Pattaya City + Floating Market",
+          "PVT"
+        ],
+        [
+          "Bangkok Two Temple Tour",
+          "PVT"
+        ]
+      ],
+      "breakfast": "Daily",
+      "airportAndIntercityTransfers": "PVT",
+      "status": "Historical supplier itinerary summary; current availability and inclusions require reconfirmation",
+      "dayAllocation": null
+    }
+  ]
+}
