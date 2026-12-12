@@ -143,6 +143,97 @@
         ]
       ],
       "status": "Quotation-derived; availability and inclusions require confirmation"
+    },
+    {
+      "id": "sri-lanka-7n-private",
+      "country": "Sri Lanka",
+      "route": [
+        [
+          "Sigiriya",
+          2
+        ],
+        [
+          "Kandy",
+          1
+        ],
+        [
+          "Nuwara Eliya",
+          1
+        ],
+        [
+          "Ella",
+          1
+        ],
+        [
+          "Bentota",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival & Dambulla",
+          "Airport pickup; Dambulla Cave Temple if arrival timing permits; hotel check-in",
+          "PVT"
+        ],
+        [
+          "Sigiriya exploration",
+          "Sigiriya Rock Fortress; village experience; local sightseeing",
+          "PVT"
+        ],
+        [
+          "Sigiriya to Kandy",
+          "Matale Spice Garden; Kandy city; Temple of the Tooth; cultural show subject to availability",
+          "PVT"
+        ],
+        [
+          "Kandy to Nuwara Eliya",
+          "Ramboda Falls; tea plantation and factory; Gregory Lake",
+          "PVT"
+        ],
+        [
+          "Nuwara Eliya to Ella",
+          "Tea country viewpoints; Nine Arch Bridge; Little Adam’s Peak subject to weather and time",
+          "PVT"
+        ],
+        [
+          "Ella to Bentota",
+          "Scenic transfer; optional turtle hatchery; beach leisure",
+          "PVT"
+        ],
+        [
+          "Bentota leisure",
+          "Optional Madu River safari, watersports or turtle hatchery if not visited earlier"
+        ],
+        [
+          "Departure via Colombo",
+          "Galle Face Green; Independence Square; shopping subject to flight timing; airport transfer",
+          "PVT"
+        ]
+      ],
+      "status": "Supplier quotation reference; transport included, entrance tickets and optional activities excluded; availability requires confirmation",
+      "optionalHotelPlan": [
+        [
+          "Sigiriya",
+          "Aliya Resort & Spa / Amaya Lake"
+        ],
+        [
+          "Kandy",
+          "Amaya Hills"
+        ],
+        [
+          "Nuwara Eliya",
+          "Araliya Green Hills / Araliya Red"
+        ],
+        [
+          "Ella",
+          "Oak Ray Ella Gap"
+        ],
+        [
+          "Bentota",
+          "Santara Seasand Resort"
+        ]
+      ],
+      "hotelNote": "Supplier-listed names; availability, classification and room occupancy require confirmation. Breakfast applies only when accommodation is selected."
     }
   ]
 }
