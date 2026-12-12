@@ -64,6 +64,176 @@
       "restrictions": "Sea conditions, park closures and boat safety restrictions",
       "routing": "Avoid scheduling on arrival or departure day.",
       "photo": null
+    },
+    {
+      "id": "krabi-four-islands",
+      "city": "Krabi",
+      "name": "4 Island Tour",
+      "description": "Explore coastal islands and beaches on a boat excursion; sandbar access varies with tides.",
+      "highlights": [
+        "4 Island Tour"
+      ],
+      "duration": "Full day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Boat; sea and tide conditions",
+      "routing": "Avoid departure day",
+      "photo": null
+    },
+    {
+      "id": "pattaya-alcazar",
+      "city": "Pattaya",
+      "name": "Alcazar Show",
+      "description": "Evening theatrical cabaret with elaborate costumes and stage performances.",
+      "highlights": [
+        "Alcazar Show"
+      ],
+      "duration": "Evening",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Confirm show time and seat category",
+      "routing": "Combine with local daytime sightseeing",
+      "photo": null
+    },
+    {
+      "id": "bangkok-temples",
+      "city": "Bangkok",
+      "name": "Two Temple City Tour",
+      "description": "Visit two selected Buddhist temples and learn about local architecture and traditions.",
+      "highlights": [
+        "Two Temple City Tour"
+      ],
+      "duration": "Half day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Modest clothing; temple selection to confirm",
+      "routing": "Allow city traffic buffer",
+      "photo": null
+    },
+    {
+      "id": "phuket-city",
+      "city": "Phuket",
+      "name": "Phuket City Tour",
+      "description": "Explore Old Phuket Town and selected viewpoints or cultural landmarks.",
+      "highlights": [
+        "Phuket City Tour"
+      ],
+      "duration": "Half day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Confirm route and site access",
+      "routing": "Combine only with nearby activities",
+      "photo": null
+    },
+    {
+      "id": "phuket-rafting",
+      "city": "Phuket",
+      "name": "Rafting excursion",
+      "description": "Travel to a booked mainland rafting site for guided river activities.",
+      "highlights": [
+        "Rafting excursion"
+      ],
+      "duration": "Full day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Operator safety, age and water-level restrictions",
+      "routing": "Allow mainland road transfers",
+      "photo": null
+    },
+    {
+      "id": "pattaya-floating-market",
+      "city": "Pattaya",
+      "name": "Floating Market",
+      "description": "Explore market walkways, shops and local food stalls.",
+      "highlights": [
+        "Floating Market"
+      ],
+      "duration": "Half day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Boat rides and admission to confirm",
+      "routing": "Combine with Pattaya city sightseeing",
+      "photo": null
+    },
+    {
+      "id": "chiang-mai-doi-suthep",
+      "city": "Chiang Mai",
+      "name": "Doi Suthep Temple",
+      "description": "Visit the mountain temple and viewpoints overlooking Chiang Mai.",
+      "highlights": [
+        "Doi Suthep Temple"
+      ],
+      "duration": "Half day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Stairs, modest clothing and weather",
+      "routing": "Allow mountain road transfer",
+      "photo": null
+    },
+    {
+      "id": "chiang-rai-white-temple",
+      "city": "Chiang Rai",
+      "name": "White Temple",
+      "description": "Explore Wat Rong Khun and its distinctive contemporary architecture.",
+      "highlights": [
+        "White Temple"
+      ],
+      "duration": "Half day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Check access and photography rules",
+      "routing": "Allow road travel from Chiang Mai if applicable",
+      "photo": null
+    },
+    {
+      "id": "samui-ang-thong",
+      "city": "Koh Samui",
+      "name": "Ang Thong Marine Park",
+      "description": "Boat excursion to protected islands with possible viewpoints and kayaking.",
+      "highlights": [
+        "Ang Thong Marine Park"
+      ],
+      "duration": "Full day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Seasonal closure, sea conditions and fitness",
+      "routing": "Avoid flight or ferry departure day",
+      "photo": null
+    },
+    {
+      "id": "phangan-island",
+      "city": "Koh Phangan",
+      "name": "Island discovery",
+      "description": "Explore selected beaches and viewpoints on an island road tour.",
+      "highlights": [
+        "Island discovery"
+      ],
+      "duration": "Half to full day",
+      "transport": "Confirm supplier and pickup route",
+      "meals": "Not confirmed",
+      "tickets": "Confirm booked admissions",
+      "optional": [],
+      "restrictions": "Road and weather conditions",
+      "routing": "Allow ferry connection buffer",
+      "photo": null
     }
   ]
 }
