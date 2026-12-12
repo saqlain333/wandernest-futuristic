@@ -77,11 +77,14 @@ jobs:
                     ['10 Nights Vietnam',10,null,'Grand World'],
                     ['7 Nights Sri Lanka',7,null,'Sigiriya']
                   ]){
+                    await page.route('https://api.open-meteo.com/v1/forecast?**',r=>r.fulfill({json:{daily:{temperature_2m_max:[30],temperature_2m_min:[22],precipitation_sum:[0]}}}));
                     await page.goto('http://127.0.0.1:8765/planner.html');
                     await page.locator('#prompt').fill(prompt);
                     await page.locator('button.primary').click();
                     await page.waitForURL('**/journey.html',{timeout:10000});
                     const data=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('wn-journey')));
+                    for(let i=0;i<=nights;i++){await page.locator('#days button').nth(i).click();await page.waitForFunction(()=>document.getElementById('weather').textContent==='22–30°C');if(!await page.locator('#weatherNote').textContent())throw Error(prompt+' missing weather location');}
+                    await page.unroute('https://api.open-meteo.com/v1/forecast?**');
                     if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error(prompt+' day count mismatch');
                     if(route&&data.trip.route!==route)throw Error(prompt+' route mismatch');
                     if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
