@@ -1212,6 +1212,66 @@
         ]
       ],
       "status": "Partial revised group enquiry; supplier earlier seven-day quote omitted Cu Chi/Mekong day; revised eight-day services and train cabin, early check-in, meals and final day require confirmation"
+    },
+    {
+      "id": "hk-4n-proposed",
+      "country": "Hong Kong",
+      "category": "Family",
+      "route": [
+        [
+          "Hong Kong",
+          4
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Airport transfer and leisure"
+        ],
+        [
+          "Hong Kong city",
+          "Victoria Peak, Star Ferry and Tsim Sha Tsui"
+        ],
+        [
+          "Disneyland",
+          "Full-day visit; tickets subject to confirmation"
+        ],
+        [
+          "Lantau Island",
+          "Ngong Ping and Big Buddha; cable car subject to operation"
+        ],
+        [
+          "Departure",
+          "Airport transfer"
+        ]
+      ],
+      "status": "Proposed itinerary based on destination knowledge; supplier services, transfers and admissions not confirmed."
+    },
+    {
+      "id": "macau-2n-proposed",
+      "country": "Macau",
+      "category": "Culture",
+      "route": [
+        [
+          "Macau",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Transfer and Cotai leisure"
+        ],
+        [
+          "Macau heritage",
+          "Senado Square, Ruins of St Paul’s, St Dominic’s Church and Macau Tower photo stop"
+        ],
+        [
+          "Departure",
+          "Transfer to onward terminal"
+        ]
+      ],
+      "status": "Proposed itinerary based on destination knowledge; supplier services, transfers and admissions not confirmed."
     }
   ],
   "incompleteReferences": [
