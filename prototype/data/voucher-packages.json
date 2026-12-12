@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    {
+      "id": "bali-6n-voucher",
+      "country": "Bali",
+      "route": [
+        [
+          "Kuta",
+          4
+        ],
+        [
+          "Ubud",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private airport transfer"
+        ],
+        [
+          "Kintamani & Ubud Swing",
+          "Kintamani viewpoint; Tegalalang; coffee plantation; Pioneer Swing active package; Tegenungan waterfall",
+          "PVT"
+        ],
+        [
+          "West Nusa Penida",
+          "Kelingking; Broken Beach; Angel Billabong; Crystal Bay",
+          "Shared speedboat; PVT island tour",
+          "Local lunch"
+        ],
+        [
+          "Watersports & Uluwatu",
+          "Banana boat; jet ski; parasailing; Uluwatu; Kecak",
+          "PVT"
+        ],
+        [
+          "Transfer to Ubud",
+          "Further sightseeing not yet extracted"
+        ],
+        [
+          "Leisure / pending source review"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
+        ]
+      ],
+      "status": "Partial voucher extraction; days 5–6 require review"
+    },
+    {
+      "id": "vietnam-6n-voucher",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Da Nang",
+          3
+        ],
+        [
+          "Hanoi",
+          3
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private airport transfer; city tour listed but details absent"
+        ],
+        [
+          "Ba Na Hills & Golden Bridge",
+          "Cable car; Fantasy Park; French Village",
+          "SIC guided",
+          "Lunch; cuisine reconfirm"
+        ],
+        [
+          "Marble Mountains & Hoi An",
+          "Basket boat; ancient town; lantern boat",
+          "SIC guided",
+          "Local dinner"
+        ],
+        [
+          "Da Nang to Hanoi",
+          "Private airport transfers; flight separately arranged"
+        ],
+        [
+          "Ha Long Bay day cruise",
+          "Sung Sot; Luon Cave kayaking or bamboo boat; Titop",
+          "SIC",
+          "Local lunch; format reconfirm"
+        ],
+        [
+          "Leisure",
+          "No service"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
+        ]
+      ],
+      "status": "Voucher-derived; Hanoi stay inferred from detailed routing; hotel summary inconsistent"
+    },
+    {
+      "id": "thailand-4n-voucher",
+      "country": "Thailand",
+      "route": [
+        [
+          "Pattaya",
+          2
+        ],
+        [
+          "Bangkok",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival & Alcazar",
+          "Regular seat",
+          "PVT sedan"
+        ],
+        [
+          "Coral Island",
+          "Shared speedboat",
+          "SIC",
+          "Indian buffet lunch"
+        ],
+        [
+          "Pattaya to Bangkok via Safari World",
+          "Safari Park and Marine Park",
+          "PVT intercity transfer; tour transfer reconfirm",
+          "Lunch"
+        ],
+        [
+          "Bangkok temples & Chao Phraya cruise",
+          "Golden Temple; Mini Reclining Buddha; Gems Gallery",
+          "Confirm transfer",
+          "Indian dinner"
+        ],
+        [
+          "Departure",
+          "Airport transfer; reconfirm"
+        ]
+      ],
+      "status": "Quotation-derived; availability and inclusions require confirmation"
+    }
+  ]
+}
