@@ -47,6 +47,23 @@ jobs:
                     }
                     if(path==='experiences.html'){
                       await page.locator('#package-grid article').first().waitFor();
+                      if(width===390){
+                        const all=page.locator('#package-grid article');
+                        const count=await all.count();
+                        if(count<8)throw Error('Catalogue unexpectedly small');
+                        for(let i=0;i<count;i++){
+                          const card=all.nth(i);
+                          const label=await card.locator('small').textContent();
+                          const nights=Number(label.match(/(\d+) NIGHTS/)[1]);
+                          await card.locator('summary').click();
+                          const days=await card.locator('details p').allTextContents();
+                          if(days.filter(d=>/^Day \d+ — /.test(d)).length!==nights+1)throw Error('Package day count: '+label);
+                          if(!(await card.locator('a.action').getAttribute('href')).startsWith('https://wa.me/'))throw Error('Package enquiry: '+label);
+                          if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Package overflow: '+label);
+                          await card.locator('summary').click();
+                        }
+                        console.log(engine.name(),count,'CATALOGUE CARDS PASS');
+                      }
                       await page.locator('#package-filter').selectOption('Hong Kong');
                       await page.locator('#category-filter').selectOption('Family');
                       if(await page.locator('#package-grid article').count()<1)throw Error('Hong Kong family package missing');
