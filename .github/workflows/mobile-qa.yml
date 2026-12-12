@@ -45,6 +45,16 @@ jobs:
                       console.log('OVERFLOW DETAILS',JSON.stringify(details));
                       throw Error(engine.name()+' '+width+' '+path+' horizontal overflow');
                     }
+                    if(path==='experiences.html'){
+                      await page.locator('#package-grid article').first().waitFor();
+                      await page.locator('#package-filter').selectOption('Vietnam');
+                      const cards=page.locator('#package-grid article');
+                      if(await cards.count()<1)throw Error('Missing Vietnam packages');
+                      await cards.first().locator('summary').click();
+                      if(!await cards.first().locator('details').getAttribute('open')&&!(await cards.first().locator('details').evaluate(e=>e.open)))throw Error('Package details not open');
+                      if(!(await cards.first().locator('a.action').getAttribute('href')).startsWith('https://wa.me/'))throw Error('Enquiry link missing');
+                      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Package overflow');
+                    }
                     if(path==='destinations.html'){
                       for(const [name,key] of [['Dubai','dubai'],['Sri Lanka','sri-lanka']]){
                         await page.getByRole('button',{name,exact:true}).click();
