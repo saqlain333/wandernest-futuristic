@@ -389,6 +389,39 @@
         ]
       ],
       "status": "Supplier quotation reference; land only, hotels excluded; point-to-point private transfers and VAT included as quoted; seasonal opening, ticket availability and ambiguous transfer terms require confirmation"
+    },
+    {
+      "id": "dubai-3n-premium-land",
+      "country": "Dubai",
+      "route": [
+        [
+          "Dubai",
+          3
+        ]
+      ],
+      "days": [
+        [
+          "Arrival and premium Marina cruise",
+          "Private one-way DXB airport arrival transfer; premium Marina cruise with dinner and private return transfers",
+          "PVT seven-seater reference"
+        ],
+        [
+          "Dubai Mall and Burj Khalifa",
+          "Burj Khalifa levels 124 and 125 non-prime admission; Dubai Mall private return transfers",
+          "PVT"
+        ],
+        [
+          "City tour and premium desert safari",
+          "Half-day Dubai city tour with private transfers; premium desert safari with BBQ dinner on SIC basis",
+          "PVT city tour; SIC safari"
+        ],
+        [
+          "Miracle Garden, Global Village and departure",
+          "Miracle Garden and Global Village entry tickets with three-way private transfers; airport departure transfer direction and sightseeing feasibility must be reconfirmed against flight timing",
+          "PVT"
+        ]
+      ],
+      "status": "User-supplied land service reference; accommodation not specified; seasonal attractions and departure-day timing require confirmation; original departure transfer wording reverses airport and hotel direction"
     }
   ]
 }
