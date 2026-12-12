@@ -281,6 +281,60 @@
         ]
       ],
       "status": "Quotation-derived; entrance and activity fees excluded, payable directly; hotel suggestions optional (Taj Bentota Resort and Spa; Taj Samudra Colombo or similar); supplier availability and inclusions require confirmation"
+    },
+    {
+      "id": "sri-lanka-6n-land",
+      "country": "Sri Lanka",
+      "route": [
+        [
+          "Nuwara Eliya",
+          1
+        ],
+        [
+          "Bentota",
+          3
+        ],
+        [
+          "Colombo",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival to Nuwara Eliya",
+          "Airport meet and greet; optional Pinnawala; Ramboda Falls; tea plantation and factory; viewpoints, subject to arrival timing",
+          "PVT"
+        ],
+        [
+          "Nuwara Eliya to Bentota",
+          "Gregory Lake; short city tour; transfer to Bentota",
+          "PVT"
+        ],
+        [
+          "Galle and Madu River",
+          "Galle Dutch Fort; Galle city; Madu River boat safari; optional turtle hatchery",
+          "PVT"
+        ],
+        [
+          "Mirissa day tour",
+          "Mirissa Beach; Coconut Tree Hill photo stop; return to Bentota",
+          "PVT"
+        ],
+        [
+          "Bentota to Colombo",
+          "Galle Face Green; Independence Square; Lotus Tower photo stop; optional Gangaramaya; shopping",
+          "PVT"
+        ],
+        [
+          "Colombo leisure and shopping",
+          "Local markets and malls; optional café or beach visit"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
+        ]
+      ],
+      "status": "Land-only itinerary reference; private vehicle, English-speaking driver, fuel, parking and tolls included; accommodation not included; attraction admission and boat charges require confirmation"
     }
   ]
 }
