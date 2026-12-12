@@ -422,6 +422,58 @@
         ]
       ],
       "status": "User-supplied land service reference; accommodation not specified; seasonal attractions and departure-day timing require confirmation; original departure transfer wording reverses airport and hotel direction"
+    },
+    {
+      "id": "dubai-2n-mice",
+      "country": "Dubai",
+      "category": "MICE",
+      "route": [
+        [
+          "Dubai",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival, conference and Marina cruise",
+          "DXB arrival; lunch; hotel check-in if booked; two-hour conference at Grand Excelsior Hotel Bur Dubai with screen, projector, microphone, stage and hi-tea; Marina dhow cruise with dinner",
+          "Private 10-hour vehicle with guide"
+        ],
+        [
+          "Dubai city and Downtown",
+          "Half-day city tour with Dubai Frame; Burj Khalifa level 124 non-prime time; Dubai Mall; fountain show; dinner",
+          "Private 10-hour vehicle with guide"
+        ],
+        [
+          "Shopping and departure",
+          "Shopping subject to flight timing; DXB airport drop",
+          "Private five-hour vehicle with guide"
+        ]
+      ],
+      "status": "Partial automatic eligibility: corporate-only quotation reference; do not select for generic leisure requests until category-aware matching is implemented. Venue, accommodation and services subject to availability.",
+      "groupReference": {
+        "adults": 40,
+        "rooms": 20,
+        "roomType": "Double/Twin"
+      },
+      "optionalHotelPlan": [
+        [
+          "Dubai",
+          "Wescott Hotel, standard room, breakfast, non-refundable quotation"
+        ]
+      ],
+      "conference": {
+        "durationHours": 2,
+        "venue": "Grand Excelsior Hotel Bur Dubai",
+        "equipment": [
+          "Screen",
+          "Projector",
+          "Microphone",
+          "Stage"
+        ],
+        "refreshments": "Hi-tea"
+      },
+      "taxNote": "Tourism Dirham and VAT included in original quotation; reconfirm for new bookings"
     }
   ]
 }
