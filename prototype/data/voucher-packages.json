@@ -631,6 +631,137 @@
       ],
       "earlyCheckInNote": "Early check-in requested at both Baku and Shahdag; no additional night specified in revised request.",
       "publicationStatus": "Pending supplier confirmation of accommodation, early check-in, snow activities and departure"
+    },
+    {
+      "id": "baku-5n-gabala",
+      "country": "Baku",
+      "route": [
+        [
+          "Baku",
+          3
+        ],
+        [
+          "Gabala",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival and night tour",
+          "Airport pickup; Baku Boulevard; Flame Towers; Nizami Street"
+        ],
+        [
+          "Baku city",
+          "Highland Park; Flame Towers viewpoint; Boulevard; Little Venice boat ride; Old City; Heydar Aliyev Centre; funicular included"
+        ],
+        [
+          "Absheron",
+          "Ateshgah and Yanardag entry included; return Baku"
+        ],
+        [
+          "Baku to Gabala",
+          "Mud Volcanoes; Shamakhi Juma Mosque; onward Gabala"
+        ],
+        [
+          "Gabala tour",
+          "Tufandag two-line cable car; Seven Beauties waterfall; optional ATV, shooting club, horse riding or cafés"
+        ],
+        [
+          "Departure",
+          "Gabala to GYD airport subject to flight timing"
+        ]
+      ],
+      "status": "Supplier itinerary reference; breakfast conditional on accommodation; specified admissions included in original reference; mud volcano transport and availability require confirmation"
+    },
+    {
+      "id": "baku-3n-short-escape",
+      "country": "Baku",
+      "route": [
+        [
+          "Baku",
+          3
+        ]
+      ],
+      "days": [
+        [
+          "Arrival and orientation",
+          "Private airport transfer; Boulevard; Highland Park; Flame Towers photo stop; Little Venice; Carpet Museum exterior; Old City area; Nizami Street"
+        ],
+        [
+          "Baku city",
+          "Old City; Maiden Tower; Shirvanshahs Palace; Highland Park; Martyrs' Lane; Fountain Square; Nizami Street; evening leisure"
+        ],
+        [
+          "Gobustan",
+          "Museum and petroglyphs; mud volcano local vehicle subject to road and weather"
+        ],
+        [
+          "Departure",
+          "Private airport transfer; onward flight excluded"
+        ]
+      ],
+      "status": "Supplier quotation reference; hotel and land separable; Gobustan museum, mud volcano taxi, funicular and Little Venice boat ride listed; other monument admissions not confirmed; visa listed in source but reconfirm separately",
+      "serviceVariants": [
+        {
+          "pax": "4–6",
+          "vehicle": "Mercedes Vito",
+          "staff": "English-speaking driver"
+        },
+        {
+          "pax": "8",
+          "vehicle": "Mercedes Sprinter",
+          "staff": "Guide"
+        }
+      ],
+      "optionalHotelPlan": [
+        [
+          "Baku",
+          "Qafqaz City Hotel / Diamond Hotel / Sapphire Inn Hotel"
+        ]
+      ],
+      "hotelNote": "Room count follows group size; source inclusion of two rooms conflicts with larger group options; reconfirm."
+    }
+  ],
+  "incompleteReferences": [
+    {
+      "id": "azerbaijan-11n-request",
+      "country": "Baku",
+      "requestedNights": 11,
+      "knownRoute": [
+        [
+          "Baku",
+          3
+        ],
+        [
+          "Gabala",
+          2
+        ],
+        [
+          "Baku",
+          1
+        ]
+      ],
+      "missingNights": 5,
+      "requestedActivities": [
+        "Baku city tour",
+        "Shahdag tour",
+        "Absheron tour",
+        "Gabala tour",
+        "Gobustan tour"
+      ],
+      "requestedAdmissions": [
+        "Fire Temple",
+        "Fire Mountain",
+        "Gobustan Museum",
+        "Gabala cable car two passes",
+        "Shahdag cable car"
+      ],
+      "requestedServices": [
+        "English-speaking driver, not guide",
+        "Two bottles water per person per day",
+        "Airport and programme transfers"
+      ],
+      "status": "Incomplete request; day allocation and five nights missing; not eligible for planner selection"
     }
   ]
 }
