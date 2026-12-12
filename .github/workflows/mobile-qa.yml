@@ -45,6 +45,17 @@ jobs:
                       console.log('OVERFLOW DETAILS',JSON.stringify(details));
                       throw Error(engine.name()+' '+width+' '+path+' horizontal overflow');
                     }
+                    if(path==='destinations.html'){
+                      for(const [name,key] of [['Dubai','dubai'],['Sri Lanka','sri-lanka']]){
+                        await page.getByRole('button',{name,exact:true}).click();
+                        const card=page.locator('.tile[href="destination.html?place='+key+'"]');
+                        await card.locator('img').evaluate(img=>img.decode());
+                        if(await card.getAttribute('data-offset')!=='0') throw Error(name+' carousel selection failed');
+                        const scene=await page.evaluate(()=>document.body.style.getPropertyValue('--destination-scene'));
+                        if(!scene.includes('assets/'+key+'.jpg')) throw Error(name+' scene missing');
+                        console.log(engine.name(),width,name,'IMAGE AND CAROUSEL PASS');
+                      }
+                    }
                     page.off('pageerror',onError);
                     if(errors.length) throw Error(path+' JS errors: '+errors.join('; '));
                     console.log(engine.name(),width,path,'PASS');
