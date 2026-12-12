@@ -234,6 +234,53 @@
         ]
       ],
       "hotelNote": "Supplier-listed names; availability, classification and room occupancy require confirmation. Breakfast applies only when accommodation is selected."
+    },
+    {
+      "id": "sri-lanka-4n-bentota-colombo",
+      "country": "Sri Lanka",
+      "route": [
+        [
+          "Bentota",
+          2
+        ],
+        [
+          "Colombo",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival & Bentota",
+          "Airport meet and greet; beach leisure",
+          "PVT luxury vehicle",
+          "Dinner"
+        ],
+        [
+          "Bentota & southern coast",
+          "Water sports; Ahungalla turtle hatchery; Madu River Boat Safari; Moonstone Mine",
+          "PVT",
+          "Breakfast; dinner"
+        ],
+        [
+          "Bentota to Colombo",
+          "Brief Garden; Kande Vihara Temple; Galle Face Green",
+          "PVT",
+          "Breakfast; dinner"
+        ],
+        [
+          "Colombo city tour",
+          "Gangaramaya Temple; Independence Memorial Hall; Lak Arcade; Port City Colombo; leisure",
+          "PVT",
+          "Breakfast; dinner"
+        ],
+        [
+          "Departure",
+          "Private airport transfer",
+          "PVT",
+          "Breakfast"
+        ]
+      ],
+      "status": "Quotation-derived; entrance and activity fees excluded, payable directly; hotel suggestions optional (Taj Bentota Resort and Spa; Taj Samudra Colombo or similar); supplier availability and inclusions require confirmation"
     }
   ]
 }
