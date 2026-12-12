@@ -720,6 +720,498 @@
         ]
       ],
       "hotelNote": "Room count follows group size; source inclusion of two rooms conflicts with larger group options; reconfirm."
+    },
+    {
+      "id": "vn-7n-central-island-south",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Da Nang",
+          2
+        ],
+        [
+          "Phu Quoc",
+          3
+        ],
+        [
+          "Ho Chi Minh",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private airport transfer; ten-hour city disposal car"
+        ],
+        [
+          "Ba Na Hills",
+          "Golden Bridge; private guide, admission and transfer"
+        ],
+        [
+          "Fly to Phu Quoc",
+          "Private airport transfers; flight separate"
+        ],
+        [
+          "VinWonders",
+          "Private transfer; priority entry and buggy"
+        ],
+        [
+          "VinSafari",
+          "Private transfer; priority entry and tram"
+        ],
+        [
+          "Fly to Ho Chi Minh",
+          "Private airport transfers"
+        ],
+        [
+          "Leisure",
+          "No service"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
+        ]
+      ],
+      "status": "Supplier quotation reference; land only; hotels and flights separate; availability reconfirm"
+    },
+    {
+      "id": "vn-6n-north-cruise-sapa",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Hanoi",
+          3
+        ],
+        [
+          "Ha Long Bay",
+          1
+        ],
+        [
+          "Sapa",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private airport transfer; four-hour disposal car"
+        ],
+        [
+          "Hanoi city",
+          "Private guide; water puppet show"
+        ],
+        [
+          "Ninh Binh",
+          "Hoa Lu; Tam Coc; Mua Cave; private guide and admission"
+        ],
+        [
+          "Ha Long Bay",
+          "Private transfer; overnight Celina of the Sea cruise reference"
+        ],
+        [
+          "Sapa transfer",
+          "Private transfer; dinner restaurant return transport"
+        ],
+        [
+          "Fansipan and Moana",
+          "Private guide, entry and transfer"
+        ],
+        [
+          "Departure",
+          "Private Sapa to Hanoi airport transfer; allow substantial drive"
+        ]
+      ],
+      "status": "Supplier confirmation reference; female guide requested; nine-seat limousine reference; hotels separate except cruise; flight timing and availability reconfirm"
+    },
+    {
+      "id": "vn-6n-hanoi-danang-private",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Hanoi",
+          3
+        ],
+        [
+          "Da Nang",
+          3
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private airport transfer and half-day city transfer; admissions unspecified"
+        ],
+        [
+          "Ninh Binh",
+          "Hoa Lu; Tam Coc; Mua Cave; private guide and admission"
+        ],
+        [
+          "Ha Long day cruise",
+          "SIC cruise; private transfers; lunch"
+        ],
+        [
+          "Fly to Da Nang",
+          "Private airport transfers"
+        ],
+        [
+          "Ba Na Hills",
+          "Golden Bridge; private guide, admission and lunch"
+        ],
+        [
+          "Hoi An",
+          "Marble Mountain; Coconut Jungle; ancient town; private guide and admission"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
+        ]
+      ],
+      "status": "Supplier quotation reference; land only; seven-seat vehicle reference; flights and accommodation separate"
+    },
+    {
+      "id": "vn-9n-grand",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Hanoi",
+          2
+        ],
+        [
+          "Ha Long Bay",
+          1
+        ],
+        [
+          "Da Nang",
+          3
+        ],
+        [
+          "Phu Quoc",
+          2
+        ],
+        [
+          "Ho Chi Minh",
+          1
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private transfer and half-day Hanoi city tour; lunch stop timing reconfirm"
+        ],
+        [
+          "Ninh Binh",
+          "Tam Coc; Hoa Lu; Mua Cave; SIC with lunch"
+        ],
+        [
+          "Ha Long Bay",
+          "Private transfer to overnight cruise; cruise booked separately"
+        ],
+        [
+          "Fly to Da Nang",
+          "Private cruise-to-airport and arrival transfers"
+        ],
+        [
+          "Ba Na Hills",
+          "Golden Bridge; PVT; Indian lunch"
+        ],
+        [
+          "Hoi An",
+          "Marble Mountain; basket boat; ancient town; SIC lunch"
+        ],
+        [
+          "Fly to Phu Quoc",
+          "Private airport transfers; Grand World Venice boat ride PVT"
+        ],
+        [
+          "Four islands",
+          "SIC speedboat; cable car; Aquatopia; local lunch"
+        ],
+        [
+          "Fly to Ho Chi Minh",
+          "Private airport transfers; source departure direction typo requires confirmation"
+        ],
+        [
+          "Departure",
+          "Private half-day Saigon city tour; lunch stop; airport transfer"
+        ]
+      ],
+      "status": "Supplier booking request reference; hotels and cruise separately booked; flight numbers and transfer timing reconfirm"
+    },
+    {
+      "id": "vn-10n-family-south-north",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Ho Chi Minh",
+          3
+        ],
+        [
+          "Phu Quoc",
+          4
+        ],
+        [
+          "Hanoi",
+          2
+        ],
+        [
+          "Ha Long Bay",
+          1
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private airport transfer"
+        ],
+        [
+          "Cu Chi",
+          "Private guide, entry and transfer"
+        ],
+        [
+          "Mekong Delta",
+          "Private guide, admission, lunch; boat count reconfirm"
+        ],
+        [
+          "Fly to Phu Quoc",
+          "Private airport transfers"
+        ],
+        [
+          "VinWonders and Safari",
+          "One-day combo ticket; private transfer"
+        ],
+        [
+          "Four islands",
+          "SIC speedboat and cable car; private transfers; lunch; Symphony of the Sea and Kiss of the Sea; Aquatopia requested but not explicit in supplier reply"
+        ],
+        [
+          "Grand World",
+          "Venice boat; Quintessence of Vietnam show; Teddy Bear Museum; private transfer"
+        ],
+        [
+          "Fly to Hanoi",
+          "Private airport transfers; city tour and water puppet show"
+        ],
+        [
+          "Ninh Binh",
+          "Tam Coc and Bich Dong; private guide and transfer"
+        ],
+        [
+          "Ha Long Bay",
+          "Private transfer to cruise; cruise separately booked"
+        ],
+        [
+          "Departure",
+          "Private cruise to Hanoi airport transfer"
+        ]
+      ],
+      "status": "Supplier quotation reference; sixteen-seat vehicle; land only; child ticket height rules and show schedules reconfirm"
+    },
+    {
+      "id": "vn-12n-family-north-island",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Sapa",
+          3
+        ],
+        [
+          "Hanoi",
+          2
+        ],
+        [
+          "Da Nang",
+          3
+        ],
+        [
+          "Phu Quoc",
+          4
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Hanoi airport SIC sleeper bus; destination inferred as Sapa from following days; confirm"
+        ],
+        [
+          "Cat Cat village",
+          "SIC"
+        ],
+        [
+          "Fansipan",
+          "SIC"
+        ],
+        [
+          "Sapa to Hanoi",
+          "SIC sleeper bus; private half-day Hanoi city tour with guide and admission"
+        ],
+        [
+          "Ha Long Bay",
+          "Sea Lion day cruise SIC; Indian lunch"
+        ],
+        [
+          "Fly to Da Nang",
+          "Private airport transfers"
+        ],
+        [
+          "Ba Na Hills",
+          "Golden Bridge; private transfer and admission"
+        ],
+        [
+          "Hoi An",
+          "Coconut Jungle; ancient town; private guide and admission"
+        ],
+        [
+          "Fly to Phu Quoc",
+          "Private airport transfers"
+        ],
+        [
+          "VinWonders",
+          "Private transfer and ticket"
+        ],
+        [
+          "VinSafari",
+          "Private transfer and ticket"
+        ],
+        [
+          "Four islands",
+          "SIC speedboat and cable car; lunch"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
+        ]
+      ],
+      "status": "Partial route inference: first airport-to-hotel sleeper bus destination unspecified; confirm Sapa arrival, child and infant suitability and admissions before automatic selection"
+    },
+    {
+      "id": "vn-9n-group-explorer",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Sapa",
+          1
+        ],
+        [
+          "Hanoi",
+          2
+        ],
+        [
+          "Da Nang",
+          2
+        ],
+        [
+          "Phu Quoc",
+          3
+        ],
+        [
+          "Ho Chi Minh",
+          1
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private Hanoi airport to Sapa; Moana Cafe"
+        ],
+        [
+          "Sapa to Hanoi",
+          "Fansipan; Ham Rong; Heaven Gate; Glass Bridge; private transfer; feasibility reconfirm"
+        ],
+        [
+          "Ninh Binh",
+          "Tam Coc; Hoa Lu; Mua Cave; private"
+        ],
+        [
+          "Fly to Da Nang",
+          "Arrival and half-day city tour"
+        ],
+        [
+          "Ba Na Hills",
+          "Golden Bridge; private lunch"
+        ],
+        [
+          "Fly to Phu Quoc",
+          "Grand World Venice boat ride"
+        ],
+        [
+          "Four islands",
+          "SIC speedboat; cable car; water park; lunch"
+        ],
+        [
+          "VinSafari",
+          "Private; priority pass"
+        ],
+        [
+          "Fly to Ho Chi Minh",
+          "Arrival transfer"
+        ],
+        [
+          "Departure",
+          "Private Mekong Delta tour and airport drop subject to flight timing"
+        ]
+      ],
+      "status": "Enquiry reference; 29-seat airport/interhotel bus and 16-seat sightseeing van requested; admissions and flight timings require confirmation"
+    },
+    {
+      "id": "vn-7n-vegetarian-group",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Ho Chi Minh",
+          2
+        ],
+        [
+          "Nha Trang",
+          1
+        ],
+        [
+          "Overnight Train",
+          1
+        ],
+        [
+          "Da Nang",
+          2
+        ],
+        [
+          "Hanoi",
+          1
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private city tour; vegetarian dinner"
+        ],
+        [
+          "Cu Chi and Mekong",
+          "Private guide and tickets requested; dinner own cost"
+        ],
+        [
+          "Nha Trang",
+          "Train or limousine requested; vegetarian dinner"
+        ],
+        [
+          "Overnight journey",
+          "Nha Trang sightseeing requested; vegetarian dinner; sleeper train or limousine requested"
+        ],
+        [
+          "Da Nang arrival",
+          "Early check-in requested; Hoi An and lantern boat; vegetarian dinner"
+        ],
+        [
+          "Ba Na Hills",
+          "Golden Bridge; cable car; private guide; lunch and vegetarian dinner"
+        ],
+        [
+          "Fly to Hanoi",
+          "Private airport transfers; vegetarian dinner"
+        ],
+        [
+          "Departure",
+          "Half-day Hanoi city tour inferred from earlier request; revised text truncated; airport transfer reconfirm"
+        ]
+      ],
+      "status": "Partial revised group enquiry; supplier earlier seven-day quote omitted Cu Chi/Mekong day; revised eight-day services and train cabin, early check-in, meals and final day require confirmation"
     }
   ],
   "incompleteReferences": [
@@ -762,6 +1254,44 @@
         "Airport and programme transfers"
       ],
       "status": "Incomplete request; day allocation and five nights missing; not eligible for planner selection"
+    },
+    {
+      "id": "vn-7n-hotel-route",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Ho Chi Minh",
+          2
+        ],
+        [
+          "Da Nang",
+          2
+        ],
+        [
+          "Hanoi",
+          2
+        ],
+        [
+          "Ha Long Bay",
+          1
+        ]
+      ],
+      "status": "Hotel and cruise reference only; revised supplier cruise La Regina Grand; sightseeing unspecified"
+    },
+    {
+      "id": "vn-6n-hotel-route",
+      "country": "Vietnam",
+      "route": [
+        [
+          "Hanoi",
+          3
+        ],
+        [
+          "Da Nang",
+          3
+        ]
+      ],
+      "status": "Hotel-only reference; supplier corrected January date; not evidence of sightseeing package"
     }
   ]
 }
