@@ -54,7 +54,17 @@
       "breakfast": "Daily",
       "airportAndIntercityTransfers": "PVT",
       "status": "Historical supplier itinerary summary; current availability and inclusions require reconfirmation",
-      "dayAllocation": null
+      "dayAllocation": [
+        "Arrival and private transfer to Krabi",
+        "Krabi Four Islands speedboat",
+        "Private transfer to Phuket; Phuket City + Medium Tiger if timing permits",
+        "Phi Phi speedboat",
+        "Rafting Program C; Siam Niramit only if return timing permits, otherwise schedule separately",
+        "Transfer to Bangkok; flight arrangements to confirm",
+        "Safari World",
+        "Airport departure"
+      ],
+      "allocationStatus": "Proposed operational day allocation based on supplied activities; not original supplier-confirmed schedule. Confirm arrival, transfer, show and tour timing."
     },
     {
       "id": "th-fit-6n",
@@ -99,7 +109,16 @@
       "breakfast": "Daily",
       "airportAndIntercityTransfers": "PVT",
       "status": "Historical supplier itinerary summary; current availability and inclusions require reconfirmation",
-      "dayAllocation": null
+      "dayAllocation": [
+        "Arrival and private transfer to Krabi",
+        "Krabi Four Islands speedboat",
+        "Private transfer to Phuket; Phuket City + Medium Tiger if timing permits",
+        "Phi Phi speedboat",
+        "Rafting Program C",
+        "Siam Niramit evening; daytime leisure",
+        "Airport departure"
+      ],
+      "allocationStatus": "Proposed operational day allocation based on supplied activities; not original supplier-confirmed schedule. Confirm arrival, transfer, show and tour timing."
     },
     {
       "id": "th-group-4n",
@@ -136,7 +155,14 @@
       "breakfast": "Daily",
       "airportAndIntercityTransfers": "PVT",
       "status": "Historical supplier itinerary summary; current availability and inclusions require reconfirmation",
-      "dayAllocation": null
+      "dayAllocation": [
+        "Arrival and private transfer to Pattaya; Alcazar if timing permits",
+        "Coral Island",
+        "Pattaya City + Floating Market",
+        "Private transfer to Bangkok; Bangkok Two Temple Tour if timing permits",
+        "Airport departure"
+      ],
+      "allocationStatus": "Proposed operational day allocation based on supplied activities; not original supplier-confirmed schedule. Confirm arrival, transfer, show and tour timing."
     }
   ]
 }
