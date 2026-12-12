@@ -33,11 +33,16 @@ jobs:
               try{
                 for(const width of [320,390,430]){
                   const page=await browser.newPage({viewport:{width,height:844},isMobile:true,hasTouch:true});
-                  for(const path of ['index.html','destinations.html','experiences.html','contact.html','sample-thailand.html']){
+                  for(const path of ['index.html','destinations.html','experiences.html','contact.html','sample-thailand.html','about.html','partners.html','destination.html?place=bali','destination.html?place=thailand','destination.html?place=vietnam','destination.html?place=hong-kong','destination.html?place=macau','destination.html?place=baku','destination.html?place=sri-lanka','destination.html?place=dubai']){
+                    const errors=[];
+                    const onError=e=>errors.push(e.message);
+                    page.on('pageerror',onError);
                     const response=await page.goto('http://127.0.0.1:8765/'+path,{waitUntil:'domcontentloaded'});
                     if(!response.ok()) throw Error(path+' HTTP '+response.status());
                     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
                     if(overflow) throw Error(engine.name()+' '+width+' '+path+' horizontal overflow');
+                    page.off('pageerror',onError);
+                    if(errors.length) throw Error(path+' JS errors: '+errors.join('; '));
                     console.log(engine.name(),width,path,'PASS');
                   }
                   await page.close();
