@@ -573,6 +573,64 @@
       ],
       "status": "User-supplied land-only reference; accommodation and meals excluded; guided sightseeing as specified; private sedan, Kazbegi 4x4, wine tasting and specified cable cars; availability and weather require confirmation",
       "publicationStatus": "Database only; destination navigation and planner support not yet enabled"
+    },
+    {
+      "id": "baku-5n-shahdag-winter",
+      "country": "Baku",
+      "category": "Winter",
+      "route": [
+        [
+          "Baku",
+          2
+        ],
+        [
+          "Shahdag",
+          1
+        ],
+        [
+          "Baku",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Evening Baku tour",
+          "Fountain Square; Nizami Street; Boulevard; funicular; Highland Park; Martyrs' Lane; illuminated Flame Towers; approximately four hours"
+        ],
+        [
+          "Old and modern Baku",
+          "Icherisheher walls, Double Gates, caravanserais and Miniature Book Museum; Maiden Tower, Palace of the Shirvanshahs, Heydar Aliyev Center and Carpet Museum entry tickets; Little Venice and Baku Eye visits, ride tickets not specified; photo stops at Flame Towers, Crystal Hall, Government House and Mukhtarov Palace"
+        ],
+        [
+          "Baku to Shahdag",
+          "Direct transfer without sightseeing stops; afternoon snow activities; cable car ticket included; other snow activity inclusions unspecified"
+        ],
+        [
+          "Shahdag to Baku",
+          "Check out; evening transfer to Baku"
+        ],
+        [
+          "Leisure",
+          "No tour; optional four to five hours shopping transport"
+        ],
+        [
+          "Departure",
+          "Day six not specified in source; departure transfer requires confirmation"
+        ]
+      ],
+      "status": "Partial supplier quotation: Shahdag accommodation unavailable and excluded from quoted services; day six and airport transfers unspecified. Winter operations and replacement accommodation require confirmation before automatic selection.",
+      "optionalHotelPlan": [
+        [
+          "Baku",
+          "Atlas Hotel Baku; breakfast; additional early check-in arrangement with breakfast"
+        ],
+        [
+          "Shahdag",
+          "Shahdag Mountain Resort unavailable in source quotation; replacement required"
+        ]
+      ],
+      "earlyCheckInNote": "Additional pre-booked night for early check-in is not an extra itinerary sightseeing night.",
+      "publicationStatus": "Pending accommodation and departure confirmation"
     }
   ]
 }
