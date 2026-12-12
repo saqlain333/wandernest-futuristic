@@ -3031,6 +3031,122 @@
       "routing": "Proposed combination; validate travel times before booking",
       "photo": null,
       "status": "draft proposed combination; not supplier verified"
+    },
+    {
+      "id": "combo-dubai-lost-chambers-monorail",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Lost Chambers Aquarium + Palm Monorail",
+      "description": null,
+      "highlights": [
+        "Lost Chambers Aquarium",
+        "Palm Monorail"
+      ],
+      "duration": null,
+      "restrictions": "Confirm operating dates and availability",
+      "transport": "Private transfers",
+      "meals": null,
+      "tickets": "Two-way monorail; aquarium visit",
+      "optional": [],
+      "routing": null,
+      "photo": null,
+      "status": "User-supplied itinerary reference; supplier availability not independently verified"
+    },
+    {
+      "id": "combo-dubai-dolphinarium-aya",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Dubai Dolphinarium + AYA Universe",
+      "description": null,
+      "highlights": [
+        "Dubai Dolphinarium",
+        "AYA Universe"
+      ],
+      "duration": null,
+      "restrictions": "Confirm operating dates and availability",
+      "transport": "Three-way transfers",
+      "meals": null,
+      "tickets": "Dolphinarium VIP tickets; AYA admission terms to confirm",
+      "optional": [],
+      "routing": null,
+      "photo": null,
+      "status": "User-supplied itinerary reference; supplier availability not independently verified"
+    },
+    {
+      "id": "combo-dubai-global-village-transfer",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Global Village + transfers",
+      "description": null,
+      "highlights": [
+        "Global Village"
+      ],
+      "duration": null,
+      "restrictions": "Confirm operating dates and availability",
+      "transport": "Two-way transfers",
+      "meals": null,
+      "tickets": "Entry included",
+      "optional": [],
+      "routing": null,
+      "photo": null,
+      "status": "User-supplied itinerary reference; supplier availability not independently verified"
+    },
+    {
+      "id": "combo-dubai-old-city-10h",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Full-day Old Dubai city tour",
+      "description": null,
+      "highlights": [
+        "Gold Souk",
+        "Spice Souk",
+        "Traditional Abra Ride",
+        "Old Dubai",
+        "Al Fahidi Historical District"
+      ],
+      "duration": "10 hours",
+      "restrictions": "Confirm operating dates and availability",
+      "transport": null,
+      "meals": null,
+      "tickets": "Abra fare inclusion not specified",
+      "optional": [],
+      "routing": null,
+      "photo": null,
+      "status": "User-supplied itinerary reference; supplier availability not independently verified"
+    },
+    {
+      "id": "service-dubai-airport-return",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Dubai airport return transfers",
+      "description": null,
+      "highlights": [],
+      "duration": null,
+      "restrictions": "Confirm operating dates and availability",
+      "transport": "Two-way airport transfers",
+      "meals": null,
+      "tickets": null,
+      "optional": [],
+      "routing": null,
+      "photo": null,
+      "status": "User-supplied itinerary reference; supplier availability not independently verified"
+    },
+    {
+      "id": "service-dubai-inter-hotel",
+      "country": "Dubai",
+      "city": "Dubai",
+      "name": "Dubai inter-hotel transfer",
+      "description": null,
+      "highlights": [],
+      "duration": null,
+      "restrictions": "Confirm operating dates and availability",
+      "transport": "Inter-hotel transfer; vehicle and route to confirm",
+      "meals": null,
+      "tickets": null,
+      "optional": [],
+      "routing": null,
+      "photo": null,
+      "status": "User-supplied itinerary reference; supplier availability not independently verified"
     }
   ]
 }
