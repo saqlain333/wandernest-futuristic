@@ -65,7 +65,17 @@ jobs:
                     ['6 Nights Vietnam',6,'3N Da Nang · 3N Hanoi','Ha Long Bay'],
                     ['5 Nights Bali',5,'3N Kuta · 2N Ubud','Nusa Penida'],
                     ['5 Nights Dubai',5,null,null],
-                    ['5 Nights Sri Lanka',5,null,null]
+                    ['5 Nights Sri Lanka',5,null,null],
+                    ['6 Nights Bali',6,'4N Kuta · 2N Ubud','ATV'],
+                    ['6 Nights Thailand',6,'2N Krabi · 4N Phuket','Phi Phi'],
+                    ['7 Nights Thailand',7,'2N Krabi · 3N Phuket · 2N Bangkok','Safari World'],
+                    ['4 Nights Thailand group',4,'3N Pattaya · 1N Bangkok','Floating Market'],
+                    ['7 Nights UAE',7,'5N Dubai · 2N Abu Dhabi','Yas Island'],
+                    ['6 Nights Azerbaijan',6,'2N Baku · 1N Gabala · 3N Baku','Gobustan'],
+                    ['6 Nights Georgia',6,'4N Tbilisi · 2N Batumi','Kazbegi'],
+                    ['9 Nights Vietnam',9,null,'Ba Na Hills'],
+                    ['10 Nights Vietnam',10,null,'Grand World'],
+                    ['7 Nights Sri Lanka',7,null,'Sigiriya']
                   ]){
                     await page.goto('http://127.0.0.1:8765/planner.html');
                     await page.locator('#prompt').fill(prompt);
@@ -75,6 +85,7 @@ jobs:
                     if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error(prompt+' day count mismatch');
                     if(route&&data.trip.route!==route)throw Error(prompt+' route mismatch');
                     if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
+                    if(width===390&&engine===chromium){const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error(prompt+' PDF invalid');}
                     console.log(engine.name(),width,prompt,'ITINERARY PASS');
                   }
                   await page.close();
