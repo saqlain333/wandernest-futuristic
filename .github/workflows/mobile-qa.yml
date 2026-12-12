@@ -60,6 +60,23 @@ jobs:
                     if(errors.length) throw Error(path+' JS errors: '+errors.join('; '));
                     console.log(engine.name(),width,path,'PASS');
                   }
+                  for(const [prompt,nights,route,expected] of [
+                    ['4 Nights Thailand',4,'2N Pattaya · 2N Bangkok','Coral Island'],
+                    ['6 Nights Vietnam',6,'3N Da Nang · 3N Hanoi','Ha Long Bay'],
+                    ['5 Nights Bali',5,'3N Kuta · 2N Ubud','Nusa Penida'],
+                    ['5 Nights Dubai',5,null,null],
+                    ['5 Nights Sri Lanka',5,null,null]
+                  ]){
+                    await page.goto('http://127.0.0.1:8765/planner.html');
+                    await page.locator('#prompt').fill(prompt);
+                    await page.locator('button.primary').click();
+                    await page.waitForURL('**/journey.html',{timeout:10000});
+                    const data=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('wn-journey')));
+                    if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error(prompt+' day count mismatch');
+                    if(route&&data.trip.route!==route)throw Error(prompt+' route mismatch');
+                    if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
+                    console.log(engine.name(),width,prompt,'ITINERARY PASS');
+                  }
                   await page.close();
                 }
               }finally{await browser.close();}
