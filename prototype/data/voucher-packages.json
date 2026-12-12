@@ -335,6 +335,60 @@
         ]
       ],
       "status": "Land-only itinerary reference; private vehicle, English-speaking driver, fuel, parking and tolls included; accommodation not included; attraction admission and boat charges require confirmation"
+    },
+    {
+      "id": "uae-7n-land",
+      "country": "Dubai",
+      "route": [
+        [
+          "Dubai",
+          5
+        ],
+        [
+          "Abu Dhabi",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival & Marina dhow cruise",
+          "DXB airport pickup; Marina dhow cruise with dinner",
+          "PVT"
+        ],
+        [
+          "Dubai city & Downtown",
+          "City tour; Dubai Frame ticket; Dubai Mall; fountain show; Burj Khalifa level 124 prime time; Dubai Aquarium and Penguin Cave tickets",
+          "PVT; one-way return transfer wording requires clarification"
+        ],
+        [
+          "Dubai & desert safari",
+          "Four-hour disposal vehicle; desert safari with BBQ dinner",
+          "PVT"
+        ],
+        [
+          "Palm & seasonal attractions",
+          "The View at Palm non-prime time; Miracle Garden and Global Village",
+          "PVT for garden and Global Village; Palm transfer code OVT requires clarification"
+        ],
+        [
+          "Aquaventure & Sky Views",
+          "Atlantis water park ticket; Address Sky View Observatory with glass slide ticket",
+          "PVT"
+        ],
+        [
+          "Dubai to Abu Dhabi",
+          "Private intercity transfer via Abu Dhabi city tour"
+        ],
+        [
+          "Yas Island leisure",
+          "Free day; no theme park tickets specified"
+        ],
+        [
+          "Departure",
+          "Private transfer to Abu Dhabi airport"
+        ]
+      ],
+      "status": "Supplier quotation reference; land only, hotels excluded; point-to-point private transfers and VAT included as quoted; seasonal opening, ticket availability and ambiguous transfer terms require confirmation"
     }
   ]
 }
