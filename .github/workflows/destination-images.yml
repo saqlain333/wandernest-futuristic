@@ -1,0 +1,40 @@
+name: Vendor destination photos
+on:
+  push:
+    paths:
+      - '.github/workflows/destination-images.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  photos:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and validate photos
+        run: |
+          mkdir -p prototype/assets
+          curl -fL --retry 3 'https://unsplash.com/photos/j-nRfGUHswQ/download?force=true&w=1600' -o /tmp/dubai
+          curl -fL --retry 3 'https://unsplash.com/photos/NTIodyfKMIM/download?force=true&w=1600' -o /tmp/sri-lanka
+          python -m pip install Pillow
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for name in ('dubai','sri-lanka'):
+              im=Image.open('/tmp/'+name)
+              im.thumbnail((1600,1600))
+              im.convert('RGB').save('prototype/assets/'+name+'.jpg',quality=85)
+          for p in map(Path,['prototype/index.html','prototype/destinations.html','prototype/destination.html']):
+              s=p.read_text()
+              for id,name in [('j-nRfGUHswQ','dubai'),('NTIodyfKMIM','sri-lanka')]:
+                  old='https://unsplash.com/photos/'+id+'/download?force=true'
+                  s=s.replace(old+'&amp;w=900','assets/'+name+'.jpg').replace(old,'assets/'+name+'.jpg')
+              s=s.replace("places[i][1].startsWith('https:')?", "places[i][1].startsWith('assets/')?places[i][1]:places[i][1].startsWith('https:')?")
+              s=s.replace("d[4].startsWith('https:')?", "d[4].startsWith('assets/')?d[4]:d[4].startsWith('https:')?")
+              p.write_text(s)
+          PY
+          git config user.name 'wandernest-ci'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add prototype
+          git diff --cached --quiet || git commit -m 'Vendor validated destination JPEGs and use local paths'
+          git push
