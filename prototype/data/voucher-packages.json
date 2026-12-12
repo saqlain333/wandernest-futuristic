@@ -603,7 +603,7 @@
         ],
         [
           "Baku to Shahdag",
-          "Direct transfer without sightseeing stops; afternoon snow activities; cable car ticket included; other snow activity inclusions unspecified"
+          "Direct transfer without sightseeing stops; afternoon snow activities: cable car, snow tubing and snowmobile ride as requested; subject to operating conditions and supplier confirmation"
         ],
         [
           "Shahdag to Baku",
@@ -618,19 +618,19 @@
           "Day six not specified in source; departure transfer requires confirmation"
         ]
       ],
-      "status": "Partial supplier quotation: Shahdag accommodation unavailable and excluded from quoted services; day six and airport transfers unspecified. Winter operations and replacement accommodation require confirmation before automatic selection.",
+      "status": "Partial revised itinerary request; snow activity inclusions requested, not confirmed; Shahdag accommodation availability and day six airport transfer remain unconfirmed.",
       "optionalHotelPlan": [
         [
           "Baku",
-          "Atlas Hotel Baku; breakfast; additional early check-in arrangement with breakfast"
+          "Atlas Hotel Baku; breakfast; early check-in requested"
         ],
         [
           "Shahdag",
-          "Shahdag Mountain Resort unavailable in source quotation; replacement required"
+          "Shahdag Mountain Resort; breakfast and early check-in requested; previous quotation reported unavailable, revised request does not confirm availability"
         ]
       ],
-      "earlyCheckInNote": "Additional pre-booked night for early check-in is not an extra itinerary sightseeing night.",
-      "publicationStatus": "Pending accommodation and departure confirmation"
+      "earlyCheckInNote": "Early check-in requested at both Baku and Shahdag; no additional night specified in revised request.",
+      "publicationStatus": "Pending supplier confirmation of accommodation, early check-in, snow activities and departure"
     }
   ]
 }
