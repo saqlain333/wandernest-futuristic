@@ -14,8 +14,8 @@ jobs:
       - name: Download and validate photos
         run: |
           mkdir -p prototype/assets
-          curl -fL --retry 3 'https://unsplash.com/photos/j-nRfGUHswQ/download?force=true&w=1600' -o /tmp/dubai
-          curl -fL --retry 3 'https://unsplash.com/photos/NTIodyfKMIM/download?force=true&w=1600' -o /tmp/sri-lanka
+          curl -fL --retry 3 'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=1600&q=85' -o /tmp/dubai
+          curl -fL --retry 3 'https://images.unsplash.com/photo-1588598198321-9735fd52455b?auto=format&fit=crop&w=1600&q=85' -o /tmp/sri-lanka
           python -m pip install Pillow
           python - <<'PY'
           from PIL import Image
