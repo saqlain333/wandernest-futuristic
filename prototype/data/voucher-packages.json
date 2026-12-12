@@ -477,6 +477,78 @@
         "refreshments": "Hi-tea"
       },
       "taxNote": "Tourism Dirham and VAT included in original quotation; reconfirm for new bookings"
+    },
+    {
+      "id": "baku-6n-gabala",
+      "country": "Baku",
+      "route": [
+        [
+          "Baku",
+          2
+        ],
+        [
+          "Gabala",
+          1
+        ],
+        [
+          "Baku",
+          3
+        ]
+      ],
+      "days": [
+        [
+          "Arrival and panoramic Baku",
+          "GYD airport meet and greet; private transfer; evening Highland Park, Flame Towers views, Caspian Sea, Baku Boulevard and Martyrs' Lane subject to arrival timing",
+          "PVT"
+        ],
+        [
+          "Baku city tour",
+          "Baku Boulevard; Old City walking tour without monument entry; Nizami Street shopping",
+          "PVT"
+        ],
+        [
+          "Baku to Gabala",
+          "Nohur Lake; Tufandag cable car two lines; Seven Beauties waterfall subject to seasonal access; overnight Gabala",
+          "PVT"
+        ],
+        [
+          "Gabala to Baku",
+          "Private return transfer to Baku; no additional sightseeing specified"
+        ],
+        [
+          "Gobustan and Mud Volcanoes",
+          "Gobustan Museum; rock art reserve visit; separate Lada taxi for mud volcanoes subject to road conditions",
+          "PVT"
+        ],
+        [
+          "Absheron tour",
+          "Ateshgah Fire Temple and Yanar Dag admission; Heydar Aliyev Center visit, interior admission not specified",
+          "PVT"
+        ],
+        [
+          "Departure",
+          "Private transfer to GYD airport"
+        ]
+      ],
+      "status": "Supplier quotation reference; private tours, English-speaking guide for seven days, one bottle of water daily, listed admissions, two-line Gabala cable car and one-line funicular included in original quotation. Funicular day unspecified. Confirm seasonal access, vehicle capacity and availability. Accommodation and breakfast only when hotel option selected.",
+      "optionalHotelPlan": [
+        [
+          "Baku",
+          "City Park Hotel / Sapphire Inn Hotel / Qafqaz City Hotel / Wyndham Baku Hotel"
+        ],
+        [
+          "Gabala",
+          "Gabala Garden Hotel"
+        ]
+      ],
+      "vehicleReference": "Mercedes-Benz Sprinter for eight guests; confirm luggage capacity",
+      "exclusions": [
+        "Visa",
+        "Personal expenses",
+        "Guide and driver tips",
+        "Travel insurance",
+        "Unlisted services"
+      ]
     }
   ]
 }
