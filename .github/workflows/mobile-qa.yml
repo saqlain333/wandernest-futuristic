@@ -47,6 +47,12 @@ jobs:
                     }
                     if(path==='experiences.html'){
                       await page.locator('#package-grid article').first().waitFor();
+                      await page.locator('#package-filter').selectOption('Hong Kong');
+                      await page.locator('#category-filter').selectOption('Family');
+                      if(await page.locator('#package-grid article').count()<1)throw Error('Hong Kong family package missing');
+                      await page.locator('#category-filter').selectOption('');
+                      await page.locator('#package-filter').selectOption('Macau');
+                      if(await page.locator('#package-grid article').count()<1)throw Error('Macau package missing');
                       await page.locator('#package-filter').selectOption('Vietnam');
                       const cards=page.locator('#package-grid article');
                       if(await cards.count()<1)throw Error('Missing Vietnam packages');
