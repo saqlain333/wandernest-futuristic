@@ -497,58 +497,82 @@
       ],
       "days": [
         [
-          "Arrival and panoramic Baku",
-          "GYD airport meet and greet; private transfer; evening Highland Park, Flame Towers views, Caspian Sea, Baku Boulevard and Martyrs' Lane subject to arrival timing",
-          "PVT"
+          "Arrival and panoramic tour",
+          "Private airport transfer; Highland Park; Flame Towers views; Caspian Sea; Boulevard; Martyrs' Lane"
         ],
         [
-          "Baku city tour",
-          "Baku Boulevard; Old City walking tour without monument entry; Nizami Street shopping",
-          "PVT"
-        ],
-        [
-          "Baku to Gabala",
-          "Nohur Lake; Tufandag cable car two lines; Seven Beauties waterfall subject to seasonal access; overnight Gabala",
-          "PVT"
-        ],
-        [
-          "Gabala to Baku",
-          "Private return transfer to Baku; no additional sightseeing specified"
-        ],
-        [
-          "Gobustan and Mud Volcanoes",
-          "Gobustan Museum; rock art reserve visit; separate Lada taxi for mud volcanoes subject to road conditions",
-          "PVT"
-        ],
-        [
-          "Absheron tour",
-          "Ateshgah Fire Temple and Yanar Dag admission; Heydar Aliyev Center visit, interior admission not specified",
-          "PVT"
-        ],
-        [
-          "Departure",
-          "Private transfer to GYD airport"
-        ]
-      ],
-      "status": "Supplier quotation reference; private tours, English-speaking guide for seven days, one bottle of water daily, listed admissions, two-line Gabala cable car and one-line funicular included in original quotation. Funicular day unspecified. Confirm seasonal access, vehicle capacity and availability. Accommodation and breakfast only when hotel option selected.",
-      "optionalHotelPlan": [
-        [
-          "Baku",
-          "City Park Hotel / Sapphire Inn Hotel / Qafqaz City Hotel / Wyndham Baku Hotel"
+          "Baku city",
+          "Boulevard; Old City walking tour without entry; Nizami Street"
         ],
         [
           "Gabala",
-          "Gabala Garden Hotel"
+          "Nohur Lake; Tufandag two-line cable car; Seven Beauties waterfall; overnight"
+        ],
+        [
+          "Return to Baku",
+          "Private transfer"
+        ],
+        [
+          "Gobustan",
+          "Museum; mud volcanoes by separate Lada taxi"
+        ],
+        [
+          "Absheron",
+          "Fire Temple; Fire Mountain; Heydar Aliyev Center; interior admission not specified"
+        ],
+        [
+          "Departure",
+          "Private airport transfer"
         ]
       ],
-      "vehicleReference": "Mercedes-Benz Sprinter for eight guests; confirm luggage capacity",
-      "exclusions": [
-        "Visa",
-        "Personal expenses",
-        "Guide and driver tips",
-        "Travel insurance",
-        "Unlisted services"
-      ]
+      "status": "Supplier quotation reference; private tours, seven-day English-speaking guide, daily water, specified tickets and one-line funicular (day unspecified); accommodation and breakfast only with hotel option; availability requires confirmation",
+      "vehicleReference": "Mercedes-Benz Sprinter for eight guests"
+    },
+    {
+      "id": "georgia-6n-land",
+      "country": "Georgia",
+      "route": [
+        [
+          "Tbilisi",
+          4
+        ],
+        [
+          "Batumi",
+          2
+        ]
+      ],
+      "days": [
+        [
+          "Arrival",
+          "Private sedan airport transfer; leisure"
+        ],
+        [
+          "Georgian Military Highway",
+          "Zhinvali Reservoir; Ananuri Fortress; Gudauri Friendship Monument; Kazbegi; Gergeti Trinity Church by 4x4 subject to road and weather; return Tbilisi"
+        ],
+        [
+          "Kakheti",
+          "KTW wine factory tasting of five to six wines; Bodbe Monastery; Sighnaghi; return Tbilisi"
+        ],
+        [
+          "Tbilisi city",
+          "Guided old and new city panoramas; two cable-car rides; views towards Narikala, Mother of Georgia and Botanical Garden"
+        ],
+        [
+          "Tbilisi to Batumi",
+          "Private sedan transfer; Old Town; Europe Square; Theatre Square; Piazza; Turkish Quarter; Orta Jame Mosque; Rustaveli Street; cable car subject to operation"
+        ],
+        [
+          "Batumi leisure",
+          "No vehicle service; independent shopping and waterfront exploration"
+        ],
+        [
+          "Departure",
+          "Private sedan transfer from Batumi to Tbilisi airport; confirm flight timing and allow substantial road travel"
+        ]
+      ],
+      "status": "User-supplied land-only reference; accommodation and meals excluded; guided sightseeing as specified; private sedan, Kazbegi 4x4, wine tasting and specified cable cars; availability and weather require confirmation",
+      "publicationStatus": "Database only; destination navigation and planner support not yet enabled"
     }
   ]
 }
