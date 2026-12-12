@@ -60,6 +60,7 @@ jobs:
                       if(!await cards.first().locator('details').getAttribute('open')&&!(await cards.first().locator('details').evaluate(e=>e.open)))throw Error('Package details not open');
                       if(!(await cards.first().locator('a.action').getAttribute('href')).startsWith('https://wa.me/'))throw Error('Enquiry link missing');
                       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Package overflow');
+                      if(width===390&&engine===chromium){await page.evaluate(()=>{window.print=()=>{}});await cards.first().getByRole('button',{name:'Print / Save PDF'}).click();await cards.first().evaluate(e=>e.classList.add('printing'));const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error('Package PDF invalid');console.log('PACKAGE PDF PASS');}
                     }
                     if(path==='destinations.html'){
                       for(const [name,key] of [['Dubai','dubai'],['Sri Lanka','sri-lanka']]){
