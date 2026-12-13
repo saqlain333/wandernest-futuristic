@@ -1,5 +1,22 @@
 import os, json, urllib.request, urllib.error
 from pathlib import Path
+from collections import deque
+from time import monotonic
+from threading import Lock
+
+# Process-wide upstream budget; does not trust client-supplied IP headers.
+_budget = deque()
+_budget_lock = Lock()
+def reserve_request():
+    with _budget_lock:
+        now = monotonic()
+        while _budget and now - _budget[0] >= 60:
+            _budget.popleft()
+        if len(_budget) >= 30:
+            return False
+        _budget.append(now)
+        return True
+
 
 CATALOGUE = json.loads((Path(__file__).resolve().parent.parent / 'prototype/data/voucher-packages.json').read_text())['packages']
 from fastapi import FastAPI, Request
@@ -33,6 +50,8 @@ async def chat(request: Request):
     key, model = os.getenv("GROQ_API_KEY"), os.getenv("GROQ_MODEL")
     if not key or not model:
         return JSONResponse({"error": "Model not configured"}, 503)
+    if not reserve_request():
+        return JSONResponse({'error': 'Request limit reached'}, 429, headers={'Retry-After': '60'})
     from starlette.concurrency import run_in_threadpool
     query = " ".join(m["content"] for m in messages if m["role"] == "user").lower()
     references = [{"country": p["country"], "route": p["route"], "days": p["days"], "status": p.get("status", "")} for p in CATALOGUE if p.get("country", "").lower() in query and p.get("country") and not any(w in p.get("status", "").lower() for w in ("partial", "pending", "inconsistent", "inferred", "unconfirmed"))][:3]
