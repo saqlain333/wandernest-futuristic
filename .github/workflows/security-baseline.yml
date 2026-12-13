@@ -1,0 +1,43 @@
+name: Security baseline
+on:
+  push:
+    branches: [activity-library-development, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  static-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Scan public source for exposed credentials and risky executable files
+        run: |
+          python3 - <<'PY'
+          import pathlib,re,sys
+          root=pathlib.Path('prototype')
+          patterns={
+            'Groq credential':r'gsk_[A-Za-z0-9]{30,}',
+            'OpenAI credential':r'sk-(?:proj-)?[A-Za-z0-9_-]{30,}',
+            'GitHub credential':r'(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})',
+            'Private key':r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',
+            'AWS access key':r'AKIA[A-Z0-9]{16}',
+          }
+          failures=[]
+          for p in root.rglob('*'):
+            if p.is_symlink():
+              failures.append((str(p),'unexpected symlink'))
+              continue
+            if not p.is_file(): continue
+            if p.suffix.lower() in {'.php','.asp','.aspx','.jsp','.cgi','.exe'} or p.name=='.env':
+              failures.append((str(p),'unexpected executable or secret file'))
+            if p.suffix.lower() not in {'.html','.js','.mjs','.css','.json','.txt','.svg','.xml'}: continue
+            s=p.read_text(errors='replace')
+            for label,pattern in patterns.items():
+              if re.search(pattern,s): failures.append((str(p),label))
+          for path,label in failures: print(f'::error file={path}::{label}')
+          print(f'Security baseline findings: {len(failures)}')
+          sys.exit(bool(failures))
+          PY
