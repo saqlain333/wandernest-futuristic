@@ -1,0 +1,17 @@
+name: External deployment probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [activity-library-development]
+    paths: ['.github/workflows/deployment-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Check existing free backend without changing deployment
+        run: |
+          curl --fail-with-body --connect-timeout 15 --max-time 100 --retry 1 --retry-delay 2 --silent --show-error --output /tmp/health.json --write-out 'HTTP %{http_code}\n' https://wandernest-nova-voice.onrender.com/health
+          python -c 'import json; d=json.load(open("/tmp/health.json")); assert isinstance(d,dict); print("Health endpoint returned a JSON object")'
