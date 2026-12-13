@@ -32,5 +32,15 @@ jobs:
                   sent=json.loads(upstream.call_args.args[0].data)
                   assert 'Kuta' in sent['messages'][0]['content'], 'Bali catalogue missing'
                   assert sent['messages'][-1]['content']=='Bali 5 nights'
+          from app import _budget
+          _budget.clear()
+          with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
+              with patch('urllib.request.urlopen',side_effect=lambda *a,**k: io.BytesIO(json.dumps({'choices':[{'message':{'content':'Travel plan'}}]}).encode())) as upstream:
+                  for i in range(30):
+                      assert c.post('/chat',headers=h,json=payload).status_code==200
+                  limited=c.post('/chat',headers=h,json=payload)
+                  assert limited.status_code==429 and limited.headers['Retry-After']=='60'
+                  assert upstream.call_count==30
+          print('Rate limit: 30 accepted, request 31 blocked before upstream')
           print('Python adapter checks passed; upstream mocked, not live Groq')
           PY
