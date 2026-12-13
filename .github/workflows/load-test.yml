@@ -2,7 +2,6 @@ name: Isolated load regression
 on:
   push:
     branches: [main, activity-library-development]
-    paths: ['prototype/**', 'tests/load-static.mjs', '.github/workflows/load-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
