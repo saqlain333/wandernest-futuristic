@@ -1,0 +1,44 @@
+import os, json, urllib.request, urllib.error
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI()
+origin = os.getenv("TRAVEL_CHAT_ORIGIN", "https://wandernest-dmc-preview.onrender.com")
+app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["POST"], allow_headers=["Content-Type"])
+
+@app.get("/health")
+def health():
+    return {"ready": bool(os.getenv("GROQ_API_KEY") and os.getenv("GROQ_MODEL")), "service": "travel-ai"}
+
+@app.post("/chat")
+async def chat(request: Request):
+    if request.headers.get("origin") != origin:
+        return JSONResponse({"error": "Origin not allowed"}, 403)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 16000:
+            return JSONResponse({"error": "Request too large"}, 413)
+    try:
+        messages = json.loads(raw)["messages"]
+        assert isinstance(messages, list) and 1 <= len(messages) <= 12
+        assert all(isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and len(m["content"]) <= 1500 for m in messages)
+        assert messages[-1]["role"] == "user"
+    except (ValueError, KeyError, TypeError, AssertionError):
+        return JSONResponse({"error": "Invalid conversation"}, 400)
+    key, model = os.getenv("GROQ_API_KEY"), os.getenv("GROQ_MODEL")
+    if not key or not model:
+        return JSONResponse({"error": "Model not configured"}, 503)
+    from starlette.concurrency import run_in_threadpool
+    def complete():
+        payload = {"model": model, "messages": [{"role": "system", "content": "You are WanderNest DMC travel assistant. Reply naturally in Hindi, Hinglish or English. Only travel topics. No pricing. Never invent live visa, weather, availability or bookings. Do not claim itinerary changes were applied."}] + messages, "max_tokens": 800}
+        req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=json.dumps(payload).encode(), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=20) as response:
+            return json.load(response)["choices"][0]["message"]["content"]
+    try:
+        return {"reply": await run_in_threadpool(complete)}
+    except urllib.error.HTTPError as exc:
+        return JSONResponse({"error": "Model temporarily unavailable"}, 429 if exc.code == 429 else 502)
+    except Exception:
+        return JSONResponse({"error": "Model temporarily unavailable"}, 502)
