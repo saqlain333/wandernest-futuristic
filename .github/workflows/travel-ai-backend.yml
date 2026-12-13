@@ -1,0 +1,30 @@
+name: Travel AI backend tests
+on:
+  push:
+    branches: [activity-library-development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          node --check travel-ai/server.mjs
+          PORT=8080 TRAVEL_CHAT_ORIGIN=https://example.test node travel-ai/server.mjs &
+          trap 'kill $!' EXIT
+          for i in {1..15}; do curl -fsS http://localhost:8080/health && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base='http://localhost:8080';
+          assert.deepEqual(await (await fetch(base+'/health')).json(),{ready:false});
+          assert.equal((await fetch(base+'/chat',{method:'POST'})).status,403);
+          const headers={Origin:'https://example.test','Content-Type':'application/json'};
+          assert.equal((await fetch(base+'/chat',{method:'OPTIONS',headers})).status,204);
+          assert.equal((await fetch(base+'/chat',{method:'POST',headers,body:'{}'})).status,503);
+          console.log('Four backend assertions passed; live Groq not called');
+          JS
