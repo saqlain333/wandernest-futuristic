@@ -1,0 +1,43 @@
+name: SEO and contact baseline
+on:
+  push:
+    branches: [activity-library-development, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.tags=[]
+              def handle_starttag(self,tag,attrs):
+                  self.tags.append((tag,dict(attrs)))
+          root=Path('prototype')
+          titles=set()
+          for name in ['index','about','contact','destinations','destination','experiences','partners']:
+              import re
+              source=(root/(name+'.html')).read_text()
+              p=Page(); p.feed(source)
+              title=re.search(r'<title>(.*?)</title>',source,re.I|re.S)
+              assert title and title[1].strip(),name+' title'
+              assert title[1] not in titles,name+' duplicate title'
+              titles.add(title[1])
+              assert any(t=='meta' and a.get('name')=='description' and a.get('content','').strip() for t,a in p.tags),name+' description'
+              assert any(t=='html' and a.get('lang') for t,a in p.tags),name+' language'
+              assert any(t=='meta' and a.get('name')=='viewport' for t,a in p.tags),name+' viewport'
+              print(name+': SEO baseline passed')
+          p=Page(); p.feed((root/'contact.html').read_text())
+          links={a.get('href') for t,a in p.tags if t=='a'}
+          assert 'mailto:wandernestdmc@gmail.com' in links
+          assert 'https://wa.me/918860553383' in links
+          print('Contact link targets passed')
+          PY
