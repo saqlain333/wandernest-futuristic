@@ -1,0 +1,53 @@
+name: Isolated 100 browser sessions
+on:
+  push:
+    branches: [activity-library-development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix "$RUNNER_TEMP/qa" --no-save playwright@1.51.1
+      - run: '"$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps chromium'
+      - name: Concurrent isolated planner sessions
+        shell: bash
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory prototype &
+          trap 'kill $!' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/planner.html >/dev/null && break; sleep 1; done
+          export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
+          node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch();
+            try {
+              const sessions=[];
+              for(let i=0;i<100;i++){
+                const context=await browser.newContext({viewport:{width:390,height:844}});
+                await context.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')?r.continue():r.abort());
+                sessions.push(await context.newPage());
+              }
+              const start=Date.now();
+              const results=await Promise.allSettled(sessions.map(async(page,i)=>{
+                const [destination,nights]=[['Bali',5],['Thailand',4],['Vietnam',6],['Dubai',5],['Sri Lanka',7]][i%5];
+                await page.goto('http://127.0.0.1:8765/planner.html',{waitUntil:'domcontentloaded',timeout:120000});
+                await page.locator('#prompt').fill(nights+' Nights '+destination,{timeout:120000});
+                await page.locator('button.primary').click({timeout:120000});
+                await page.waitForURL('**/journey.html',{timeout:120000});
+                const data=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('wn-journey')));
+                if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error('Session '+i+' itinerary mismatch');
+                return i;
+              }));
+              const failures=results.filter(x=>x.status==='rejected');
+              console.log(JSON.stringify({sessions:100,passed:100-failures.length,failed:failures.length,elapsedMs:Date.now()-start,failures:failures.map(x=>String(x.reason))}));
+              if(failures.length)process.exitCode=1;
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
