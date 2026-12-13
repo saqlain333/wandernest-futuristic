@@ -1,0 +1,28 @@
+name: Public preview smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [activity-library-development]
+    paths: ['.github/workflows/preview-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify public HTTPS pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://wandernest-dmc-preview.onrender.com
+          for path in / /experiences.html /contact.html /destinations.html /data/voucher-packages.json; do
+            curl --fail --silent --show-error --location --retry 2 --retry-delay 5 --connect-timeout 15 --max-time 60 "$base$path" -o /tmp/preview-body
+            test -s /tmp/preview-body
+            if [[ "$path" == *.json ]]; then
+              python3 -c 'import json; assert len(json.load(open("/tmp/preview-body"))["packages"]) > 0'
+            else
+              grep -qi 'WanderNest' /tmp/preview-body
+            fi
+            echo "PUBLIC PREVIEW PASS $path"
+          done
