@@ -29,5 +29,8 @@ jobs:
                   r=c.post('/chat',headers=h,json=payload)
                   assert r.status_code==200 and r.json()['reply']=='Bali travel plan'
                   assert upstream.call_count==1
+                  sent=json.loads(upstream.call_args.args[0].data)
+                  assert 'Kuta' in sent['messages'][0]['content'], 'Bali catalogue missing'
+                  assert sent['messages'][-1]['content']=='Bali 5 nights'
           print('Python adapter checks passed; upstream mocked, not live Groq')
           PY
