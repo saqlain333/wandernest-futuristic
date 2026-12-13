@@ -1,0 +1,33 @@
+name: Python travel AI adapter
+on:
+  push:
+    branches: [activity-library-development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install fastapi httpx
+      - run: |
+          python - <<'PY'
+          import sys,os,json,io
+          from unittest.mock import patch
+          sys.path.insert(0,'travel-ai')
+          from app import app
+          from fastapi.testclient import TestClient
+          c=TestClient(app)
+          h={'Origin':'https://wandernest-dmc-preview.onrender.com'}
+          assert c.get('/health').status_code==200
+          assert c.post('/chat',json={}).status_code==403
+          assert c.post('/chat',headers=h,json={}).status_code==400
+          payload={'messages':[{'role':'user','content':'Bali 5 nights'}]}
+          with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
+              with patch('urllib.request.urlopen',return_value=io.BytesIO(json.dumps({'choices':[{'message':{'content':'Bali travel plan'}}]}).encode())) as upstream:
+                  r=c.post('/chat',headers=h,json=payload)
+                  assert r.status_code==200 and r.json()['reply']=='Bali travel plan'
+                  assert upstream.call_count==1
+          print('Python adapter checks passed; upstream mocked, not live Groq')
+          PY
