@@ -34,8 +34,8 @@ jobs:
             if p.suffix.lower() in {'.php','.asp','.aspx','.jsp','.cgi','.exe'} or p.name.startswith('.env') or p.suffix.lower() in {'.pem','.key','.p12','.pfx','.sqlite','.db','.bak'}:
               failures.append((str(p),'unexpected executable or secret file'))
             if any(part in {'.git','.ssh','node_modules'} for part in p.parts):
-                      failures.append((str(p),'unexpected private directory'))
-                  if p.suffix.lower() not in {'.html','.js','.mjs','.css','.json','.txt','.svg','.xml'}: continue
+                  failures.append((str(p),'unexpected private directory'))
+              if p.suffix.lower() not in {'.html','.js','.mjs','.css','.json','.txt','.svg','.xml'}: continue
             s=p.read_text(errors='replace')
             for label,pattern in patterns.items():
               if re.search(pattern,s): failures.append((str(p),label))
