@@ -27,6 +27,7 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
           node <<'JS'
           const {chromium,webkit}=require('playwright');
+          const fs=require('node:fs');fs.mkdirSync('pdf-qa',{recursive:true});
           (async()=>{
             for(const engine of [chromium,webkit]){
               const browser=await engine.launch();
@@ -77,7 +78,7 @@ jobs:
                       if(!await cards.first().locator('details').getAttribute('open')&&!(await cards.first().locator('details').evaluate(e=>e.open)))throw Error('Package details not open');
                       if(!(await cards.first().locator('a.action').getAttribute('href')).startsWith('https://wa.me/'))throw Error('Enquiry link missing');
                       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Package overflow');
-                      if(width===390&&engine===chromium){await page.evaluate(()=>{window.print=()=>{const selected=document.querySelectorAll('#package-grid .printing');if(selected.length!==1||!selected[0].querySelector('details').open)throw Error('Print selection invalid');window.__packagePrintChecked=true;}});await cards.first().getByRole('button',{name:'Print / Save PDF'}).click();if(!await page.evaluate(()=>window.__packagePrintChecked&&document.querySelectorAll('#package-grid .printing').length===0))throw Error('Print action or cleanup failed');await cards.first().evaluate(e=>e.classList.add('printing'));await page.emulateMedia({media:'print'});if(await cards.first().isHidden())throw Error('Selected package hidden in print');for(let i=1;i<await cards.count();i++){if(await cards.nth(i).isVisible())throw Error('Unselected package visible in print');}const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error('Package PDF invalid');await page.emulateMedia({media:'screen'});await cards.first().evaluate(e=>e.classList.remove('printing'));console.log('PACKAGE PDF PASS');}
+                      if(width===390&&engine===chromium){await page.evaluate(()=>{window.print=()=>{const selected=document.querySelectorAll('#package-grid .printing');if(selected.length!==1||!selected[0].querySelector('details').open)throw Error('Print selection invalid');window.__packagePrintChecked=true;}});await cards.first().getByRole('button',{name:'Print / Save PDF'}).click();if(!await page.evaluate(()=>window.__packagePrintChecked&&document.querySelectorAll('#package-grid .printing').length===0))throw Error('Print action or cleanup failed');await cards.first().evaluate(e=>e.classList.add('printing'));await page.emulateMedia({media:'print'});if(await cards.first().isHidden())throw Error('Selected package hidden in print');for(let i=1;i<await cards.count();i++){if(await cards.nth(i).isVisible())throw Error('Unselected package visible in print');}const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error('Package PDF invalid');await page.emulateMedia({media:'screen'});await cards.first().evaluate(e=>e.classList.remove('printing'));fs.writeFileSync('pdf-qa/curated-vietnam.pdf',pdf);console.log('PACKAGE PDF PASS');}
                     }
                     if(path==='destinations.html'){
                       for(const [name,key] of [['Dubai','dubai'],['Sri Lanka','sri-lanka']]){
@@ -122,7 +123,7 @@ jobs:
                     if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error(prompt+' day count mismatch');
                     if(route&&data.trip.route!==route)throw Error(prompt+' route mismatch');
                     if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
-                    if(width===390&&engine===chromium){const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error(prompt+' PDF invalid');}
+                    if(width===390&&engine===chromium){const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error(prompt+' PDF invalid');fs.writeFileSync('pdf-qa/'+prompt.replace(/[^a-z0-9]+/gi,'-')+'.pdf',pdf);}
                     console.log(engine.name(),width,prompt,'ITINERARY PASS');
                   }
                   await page.close();
@@ -131,3 +132,18 @@ jobs:
             }
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
+      - name: Inspect PDF page geometry and render review images
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils
+          for f in pdf-qa/*.pdf; do
+            pdfinfo "$f" | grep -E 'Pages:|Page size:'
+            pdftotext "$f" "${f%.pdf}.txt"
+            test -s "${f%.pdf}.txt"
+            pdftoppm -r 100 -png "$f" "${f%.pdf}"
+          done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pdf-visual-review
+          path: pdf-qa/
