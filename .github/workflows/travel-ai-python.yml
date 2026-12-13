@@ -42,5 +42,17 @@ jobs:
                   assert limited.status_code==429 and limited.headers['Retry-After']=='60'
                   assert upstream.call_count==30
           print('Rate limit: 30 accepted, request 31 blocked before upstream')
+          from concurrent.futures import ThreadPoolExecutor
+          _budget.clear()
+          with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
+              with patch('urllib.request.urlopen',side_effect=lambda *a,**k: io.BytesIO(json.dumps({'choices':[{'message':{'content':'Travel plan'}}]}).encode())) as upstream:
+                  def request(i):
+                      with TestClient(app) as client:
+                          return client.post('/chat',headers=h,json=payload).status_code
+                  with ThreadPoolExecutor(max_workers=100) as pool:
+                      statuses=list(pool.map(request,range(100)))
+                  assert statuses.count(200)==30 and statuses.count(429)==70, statuses
+                  assert upstream.call_count==30
+          print('Isolated 100-request concurrent adapter test: 30 accepted, 70 rate limited')
           print('Python adapter checks passed; upstream mocked, not live Groq')
           PY
