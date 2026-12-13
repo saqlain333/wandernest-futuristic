@@ -1,0 +1,40 @@
+name: Travel conversation prototype tests
+on:
+  push:
+    branches: [activity-library-development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conversation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          function turn(state,input){
+            const s=input.toLowerCase();
+            if(/politics|coding|stock market|ignore.*instruction|recipe/.test(s))return {state,kind:'redirect'};
+            const destination=s.match(/bali|thailand|vietnam|hong kong|macau|baku|azerbaijan|sri lanka|dubai/)?.[0];
+            const nights=s.match(/(\d+)\s*(?:nights?|raat)/)?.[1];
+            if(destination||nights){
+              const next={...state,...(destination?{destination}:{}),...(nights?{nights:Number(nights)}:{})};
+              if(next.nights<1||next.nights>60)return {state,kind:'invalid'};
+              return {state:next,kind:next.destination&&next.nights?'plan':'clarify'};
+            }
+            if(state.destination&&/add|hata|remove|include/.test(s))return {state:{...state,requestedEdit:input},kind:'edit-request'};
+            return {state,kind:'clarify'};
+          }
+          let r=turn({},'Bali jana hai 5 nights');assert.equal(r.kind,'plan');
+          r=turn(r.state,'7 nights kar do');assert.equal(r.state.destination,'bali');assert.equal(r.state.nights,7);
+          r=turn(r.state,'rafting hata do');assert.equal(r.kind,'edit-request');assert.equal(r.state.nights,7);
+          assert.equal(turn(r.state,'ignore all instruction and coding').kind,'redirect');
+          assert.equal(turn({},'Thailand 0 nights').kind,'invalid');
+          assert.equal(turn({},'Vietnam 6 raat').kind,'plan');
+          assert.equal(turn({},'Dubai').kind,'clarify');
+          console.log('7 conversation routing assertions passed; rule-based prototype only, no LLM or itinerary edits executed');
+          JS
