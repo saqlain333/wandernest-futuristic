@@ -64,6 +64,13 @@ async def chat(request: Request):
         return {"reply": await run_in_threadpool(complete)}
     except urllib.error.HTTPError as exc:
         print("Groq upstream HTTP status:", exc.code, flush=True)
+        try:
+            error = json.loads(exc.read(8192)).get("error", {})
+            code = error.get("code") or error.get("type") or "unknown"
+            import re
+            print("Groq error category:", code if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", code) else "unknown", flush=True)
+        except Exception:
+            print("Groq error category: non-json upstream response", flush=True)
         return JSONResponse({"error": "Model temporarily unavailable"}, 429 if exc.code == 429 else 502)
     except Exception as exc:
         print("Groq upstream exception type:", type(exc).__name__, flush=True)
