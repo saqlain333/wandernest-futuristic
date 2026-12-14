@@ -136,15 +136,20 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y poppler-utils
+          failed=0
           for f in pdf-qa/*.pdf; do
+            echo "Checking $f"
             pdfinfo "$f" | grep -E 'Pages:|Page size:'
             pdftotext "$f" "${f%.pdf}.txt"
-            test -s "${f%.pdf}.txt"
-            if test -f "${f%.pdf}.expected.json"; then
-              python -c 'import json,sys; norm=lambda s: " ".join(s.split()); actual=norm(open(sys.argv[1]).read()); expected=json.load(open(sys.argv[2])); missing=[s for s in expected if norm(s) not in actual]; assert not missing, repr(missing)' "${f%.pdf}.txt" "${f%.pdf}.expected.json"
-            fi
+            pdftotext -raw "$f" "${f%.pdf}.raw.txt"
+            pdftotext -layout "$f" "${f%.pdf}.layout.txt"
+            test -s "${f%.pdf}.txt" || failed=1
             pdftoppm -r 100 -png "$f" "${f%.pdf}"
+            if test -f "${f%.pdf}.expected.json"; then
+              python -c 'import json,sys; norm=lambda s: " ".join(s.split()); actual=norm(open(sys.argv[1]).read()); expected=json.load(open(sys.argv[2])); missing=[s for s in expected if norm(s) not in actual]; assert not missing, repr(missing)' "${f%.pdf}.txt" "${f%.pdf}.expected.json" || failed=1
+            fi
           done
+          exit "$failed"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
