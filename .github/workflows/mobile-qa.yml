@@ -123,7 +123,7 @@ jobs:
                     if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error(prompt+' day count mismatch');
                     if(route&&data.trip.route!==route)throw Error(prompt+' route mismatch');
                     if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
-                    if(width===390&&engine===chromium){const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error(prompt+' PDF invalid');fs.writeFileSync('pdf-qa/'+prompt.replace(/[^a-z0-9]+/gi,'-')+'.pdf',pdf);}
+                    if(width===390&&engine===chromium){const pdf=await page.pdf({format:'A4'});if(pdf.length<1000||pdf.subarray(0,4).toString()!=='%PDF')throw Error(prompt+' PDF invalid');fs.writeFileSync('pdf-qa/'+prompt.replace(/[^a-z0-9]+/gi,'-')+'.pdf',pdf);const slots=await page.locator('#detail article .slot p').allTextContents();if(!slots.length)throw Error(prompt+' missing journey print source');fs.writeFileSync('pdf-qa/'+prompt.replace(/[^a-z0-9]+/gi,'-')+'.expected.json',JSON.stringify(slots));}
                     console.log(engine.name(),width,prompt,'ITINERARY PASS');
                   }
                   await page.close();
@@ -140,6 +140,9 @@ jobs:
             pdfinfo "$f" | grep -E 'Pages:|Page size:'
             pdftotext "$f" "${f%.pdf}.txt"
             test -s "${f%.pdf}.txt"
+            if test -f "${f%.pdf}.expected.json"; then
+              python -c 'import json,sys; norm=lambda s: " ".join(s.split()); actual=norm(open(sys.argv[1]).read()); expected=json.load(open(sys.argv[2])); missing=[s for s in expected if norm(s) not in actual]; assert not missing, repr(missing)' "${f%.pdf}.txt" "${f%.pdf}.expected.json"
+            fi
             pdftoppm -r 100 -png "$f" "${f%.pdf}"
           done
       - uses: actions/upload-artifact@v6
