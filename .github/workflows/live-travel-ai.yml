@@ -1,0 +1,24 @@
+name: Live travel AI smoke test
+on:
+  push:
+    branches: [activity-library-development]
+    paths: ['.github/workflows/live-travel-ai.yml']
+  workflow_dispatch:
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify deployed health and real model response
+        run: |
+          python - <<'PY'
+          import json, urllib.request
+          base='https://wandernest-nova-voice.onrender.com'
+          with urllib.request.urlopen(base+'/health',timeout=120) as r:
+              health=json.load(r)
+          assert health.get('service')=='travel-ai' and health.get('ready'), health
+          req=urllib.request.Request(base+'/chat',data=json.dumps({'messages':[{'role':'user','content':'Bali 5 nights ka itinerary Hindi mein batao'}]}).encode(),headers={'Origin':'https://wandernest-dmc-preview.onrender.com','Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=120) as r:
+              result=json.load(r)
+          assert isinstance(result.get('reply'),str) and len(result['reply'])>30, 'Missing model reply'
+          print('Live health and model response PASS:',result['reply'][:500])
+          PY
