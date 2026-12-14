@@ -124,6 +124,22 @@ jobs:
                     if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
                     console.log(engine.name(),width,prompt,'ITINERARY PASS');
                   }
+                  if(width===390){
+                    await page.route('https://wandernest-nova-voice.onrender.com/**',r=>r.fulfill({json:{service:'travel-ai',ready:false}}));
+                    await page.goto('http://127.0.0.1:8765/planner.html');
+                    await page.locator('#chat-input').fill('5 Nights Bali');
+                    await page.locator('#chat-send').click();
+                    await page.locator('#chat-history').getByText(/temporarily unavailable/).waitFor();
+                    await page.locator('#chat-input').fill('7 nights');
+                    await page.locator('#chat-send').click();
+                    await page.locator('#chat-history').getByText(/7-night Bali itinerary/i).waitFor();
+                    await page.locator('#chat-plan').click();
+                    await page.waitForURL('**/journey.html');
+                    const chatTrip=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('wn-journey')).trip);
+                    if(chatTrip.nights!==7||chatTrip.rows.length!==8)throw Error('Chat duration change failed');
+                    await page.unroute('https://wandernest-nova-voice.onrender.com/**');
+                    console.log(engine.name(),'CHAT CONTEXT AND FALLBACK PASS');
+                  }
                   await page.close();
                 }
               }finally{await browser.close();}
