@@ -24,4 +24,28 @@ main.shell,.detail,#detail{display:block!important;height:auto!important;min-hei
 #detail .slot{break-inside:avoid}
 #detail article,#detail article *{color:#172f32!important;visibility:visible!important;opacity:1!important}
 }
-</style></html>
+</style><style id="dedicated-print-layout">
+#journey-print{display:none}
+@media print{
+body>main.shell,body>.scene-layer{display:none!important}
+#journey-print{display:block!important;color:#172f32;background:white;font:11pt/1.45 Arial,sans-serif}
+#journey-print h1{font-size:22pt}
+#journey-print h2{font-size:14pt;break-after:avoid}
+#journey-print .slot{break-inside:avoid}
+#journey-print small{color:#333!important}
+#journey-print article{display:block!important;animation:none!important;opacity:1!important;visibility:visible!important}
+}
+</style><script>
+function prepareJourneyPrint(){
+ let root=document.getElementById('journey-print');
+ if(!root){root=document.createElement('section');root.id='journey-print';document.body.append(root);}
+ root.replaceChildren();
+ const brand=document.createElement('strong');brand.textContent='WANDERNEST DMC · Beyond Destinations';root.append(brand);
+ for(const id of ['title','summary']){const el=document.createElement(id==='title'?'h1':'p');el.textContent=document.getElementById(id)?.textContent||'';root.append(el);}
+ document.querySelectorAll('#detail article').forEach((source,i)=>{
+ const article=document.createElement('article');const heading=document.createElement('h2');heading.textContent='Day '+(i+1)+' — '+(source.querySelector('h3')?.textContent||'Daily itinerary');article.append(heading);
+ source.querySelectorAll('.slot').forEach(slot=>{const copy=slot.cloneNode(true);article.append(copy);});root.append(article);
+ });
+}
+window.addEventListener('beforeprint',prepareJourneyPrint);
+</script></html>
