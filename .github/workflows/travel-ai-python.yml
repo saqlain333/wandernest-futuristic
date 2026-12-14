@@ -10,11 +10,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: pip install fastapi httpx
+      - run: pip install -r travel-ai/requirements.txt httpx
       - run: |
           python - <<'PY'
           import sys,os,json,io
-          from unittest.mock import patch
+          from unittest.mock import patch, AsyncMock
+          from types import SimpleNamespace
+          def mock_sdk(reply):
+              return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
           sys.path.insert(0,'travel-ai')
           from app import app
           from fastapi.testclient import TestClient
@@ -25,17 +28,20 @@ jobs:
           assert c.post('/chat',headers=h,json={}).status_code==400
           payload={'messages':[{'role':'user','content':'Bali 5 nights'}]}
           with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
-              with patch('urllib.request.urlopen',return_value=io.BytesIO(json.dumps({'choices':[{'message':{'content':'Bali travel plan'}}]}).encode())) as upstream:
+              with patch('groq.AsyncGroq') as sdk:
+                  upstream=sdk.return_value.__aenter__.return_value.chat.completions.create=AsyncMock(return_value=mock_sdk('Bali travel plan'))
                   r=c.post('/chat',headers=h,json=payload)
                   assert r.status_code==200 and r.json()['reply']=='Bali travel plan'
                   assert upstream.call_count==1
-                  sent=json.loads(upstream.call_args.args[0].data)
+                  sent=upstream.call_args.kwargs
+                  assert sdk.call_args.kwargs['base_url']=='https://api.groq.com/'
                   assert 'Kuta' in sent['messages'][0]['content'], 'Bali catalogue missing'
                   assert sent['messages'][-1]['content']=='Bali 5 nights'
           from app import _budget
           _budget.clear()
           with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
-              with patch('urllib.request.urlopen',side_effect=lambda *a,**k: io.BytesIO(json.dumps({'choices':[{'message':{'content':'Travel plan'}}]}).encode())) as upstream:
+              with patch('groq.AsyncGroq') as sdk:
+                  upstream=sdk.return_value.__aenter__.return_value.chat.completions.create=AsyncMock(return_value=mock_sdk('Travel plan'))
                   for i in range(30):
                       assert c.post('/chat',headers=h,json=payload).status_code==200
                   limited=c.post('/chat',headers=h,json=payload)
@@ -45,7 +51,8 @@ jobs:
           from concurrent.futures import ThreadPoolExecutor
           _budget.clear()
           with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
-              with patch('urllib.request.urlopen',side_effect=lambda *a,**k: io.BytesIO(json.dumps({'choices':[{'message':{'content':'Travel plan'}}]}).encode())) as upstream:
+              with patch('groq.AsyncGroq') as sdk:
+                  upstream=sdk.return_value.__aenter__.return_value.chat.completions.create=AsyncMock(return_value=mock_sdk('Travel plan'))
                   def request(i):
                       with TestClient(app) as client:
                           return client.post('/chat',headers=h,json=payload).status_code
