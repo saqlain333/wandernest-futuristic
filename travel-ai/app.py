@@ -39,12 +39,12 @@ async def chat(request: Request):
     raw = bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
-        if len(raw) > 16000:
+        if len(raw) > 64000:
             return JSONResponse({"error": "Request too large"}, 413)
     try:
         messages = json.loads(raw)["messages"]
         assert isinstance(messages, list) and 1 <= len(messages) <= 12
-        assert all(isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and len(m["content"]) <= 1500 for m in messages)
+        assert all(isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and len(m["content"]) <= (12000 if m["role"] == "assistant" else 3000) for m in messages)
         assert messages[-1]["role"] == "user"
     except (ValueError, KeyError, TypeError, AssertionError):
         return JSONResponse({"error": "Invalid conversation"}, 400)
@@ -59,7 +59,7 @@ async def chat(request: Request):
         async with groq.AsyncGroq(api_key=key, base_url="https://api.groq.com/", timeout=30, max_retries=0) as client:
             result = await client.chat.completions.create(
                 model=model, messages=[{"role":"system","content":"You are WanderNest DMC travel assistant. Reply in Hindi, Hinglish or English. Only travel topics. No pricing. Use catalogue reference data, choose cities and allocate nights, provide day-wise plans. Availability requires confirmation. Never invent live information or claim changes were applied. " + json.dumps(references, ensure_ascii=False)[:12000]}] + messages,
-                max_tokens=1500, temperature=0.4)
+                max_tokens=3500, temperature=0.4)
             reply = (result.choices[0].message.content or "").strip()
             if not reply:
                 raise ValueError("empty reply")
