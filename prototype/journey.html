@@ -27,7 +27,7 @@ main.shell,.detail,#detail{display:block!important;height:auto!important;min-hei
 </style><style id="dedicated-print-layout">
 #journey-print{display:none}
 @media print{
-body>main.shell,body>.scene-layer{display:none!important}
+html body>main.shell.glass,body>.scene-layer{display:none!important}
 #journey-print{display:block!important;color:#172f32;background:white;font:11pt/1.45 Arial,sans-serif}
 #journey-print h1{font-size:22pt}
 #journey-print h2{font-size:14pt;break-after:avoid}
@@ -47,5 +47,6 @@ function prepareJourneyPrint(){
  source.querySelectorAll('.slot').forEach(slot=>{const copy=slot.cloneNode(true);article.append(copy);});root.append(article);
  });
 }
+prepareJourneyPrint();
 window.addEventListener('beforeprint',prepareJourneyPrint);
 </script></html>
