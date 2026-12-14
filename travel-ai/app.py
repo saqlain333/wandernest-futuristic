@@ -56,7 +56,7 @@ async def chat(request: Request):
     query = " ".join(m["content"] for m in messages if m["role"] == "user").lower()
     references = [{"country": p["country"], "route": p["route"], "days": p["days"], "status": p.get("status", "")} for p in CATALOGUE if p.get("country", "").lower() in query and p.get("country") and not any(w in p.get("status", "").lower() for w in ("partial", "pending", "inconsistent", "inferred", "unconfirmed"))][:3]
     try:
-        async with groq.AsyncGroq(api_key=key, base_url="https://api.groq.com/openai/v1/", timeout=30, max_retries=0) as client:
+        async with groq.AsyncGroq(api_key=key, base_url="https://api.groq.com/", timeout=30, max_retries=0) as client:
             result = await client.chat.completions.create(
                 model=model, messages=[{"role":"system","content":"You are WanderNest DMC travel assistant. Reply in Hindi, Hinglish or English. Only travel topics. No pricing. Use catalogue reference data, choose cities and allocate nights, provide day-wise plans. Availability requires confirmation. Never invent live information or claim changes were applied. " + json.dumps(references, ensure_ascii=False)[:12000]}] + messages,
                 max_tokens=1500, temperature=0.4)
