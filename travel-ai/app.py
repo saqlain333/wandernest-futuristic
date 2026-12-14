@@ -56,7 +56,7 @@ async def chat(request: Request):
     query = " ".join(m["content"] for m in messages if m["role"] == "user").lower()
     references = [{"country": p["country"], "route": p["route"], "days": p["days"], "status": p.get("status", "")} for p in CATALOGUE if p.get("country", "").lower() in query and p.get("country") and not any(w in p.get("status", "").lower() for w in ("partial", "pending", "inconsistent", "inferred", "unconfirmed"))][:3]
     try:
-        async with groq.AsyncGroq(api_key=key, timeout=30, max_retries=0) as client:
+        async with groq.AsyncGroq(api_key=key, base_url="https://api.groq.com/openai/v1", timeout=30, max_retries=0) as client:
             result = await client.chat.completions.create(
                 model=model, messages=[{"role":"system","content":"You are WanderNest DMC travel assistant. Reply in Hindi, Hinglish or English. Only travel topics. No pricing. Use catalogue reference data, choose cities and allocate nights, provide day-wise plans. Availability requires confirmation. Never invent live information or claim changes were applied. " + json.dumps(references, ensure_ascii=False)[:12000]}] + messages,
                 max_tokens=1500, temperature=0.4)
@@ -68,7 +68,15 @@ async def chat(request: Request):
         print("Groq upstream HTTP status:", exc.status_code, flush=True)
         body = exc.response.text
         match = re.search(r"error code:\s*(\d{4})\b", body[:8192], re.I)
-        print("Groq error category:", "edge-" + match.group(1) if match else "upstream rejection", flush=True)
+        category = "edge-" + match.group(1) if match else "non-json"
+        try:
+            error = exc.response.json().get("error", {})
+            code = error.get("code") or error.get("type") or "unknown"
+            if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", code):
+                category = code
+        except (ValueError, AttributeError, TypeError):
+            pass
+        print("Groq error category:", category, flush=True)
         return JSONResponse({"error":"Model temporarily unavailable"}, 429 if exc.status_code == 429 else 502)
     except Exception as exc:
         print("Groq upstream exception type:", type(exc).__name__, flush=True)
