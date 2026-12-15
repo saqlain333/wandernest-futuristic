@@ -1,0 +1,68 @@
+"""Private repository account storage. No local persistence or plaintext passwords."""
+import os, json, base64, hashlib, secrets, hmac, re
+import httpx
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    return salt + ":" + hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
+
+def verify_password(password, encoded):
+    try:
+        return hmac.compare_digest(password_hash(password, encoded.split(":")[0]), encoded)
+    except (ValueError, TypeError):
+        return False
+
+class StaffStore:
+    def __init__(self):
+        repo = os.environ["AUTH_GITHUB_REPO"]
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+            raise ValueError("Invalid repository")
+        self.url = "https://api.github.com/repos/" + repo + "/contents/staff/users.json"
+        self.headers = {"Authorization": "Bearer " + os.environ["AUTH_GITHUB_TOKEN"], "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+    async def read(self, client):
+        r = await client.get(self.url, headers=self.headers, params={"ref":"main"})
+        if r.status_code == 404:
+            return [], None
+        r.raise_for_status()
+        data = r.json()
+        users = json.loads(base64.b64decode(data["content"]))
+        if not isinstance(users, list):
+            raise ValueError("Invalid account store")
+        return users, data["sha"]
+
+    async def list(self):
+        async with httpx.AsyncClient(timeout=15) as client:
+            users, _ = await self.read(client)
+            return [{k:v for k,v in u.items() if k != "password_hash"} for u in users]
+
+    async def create(self, assigned_to, username, password):
+        username = username.strip().lower()
+        assigned_to = assigned_to.strip()
+        if not re.fullmatch(r"[a-z0-9_.-]{3,40}", username) or username in ("admin","staff") or not 1 <= len(assigned_to) <= 100 or not 8 <= len(password) <= 128 or password.lower() == username:
+            raise ValueError("Invalid account details")
+        async with httpx.AsyncClient(timeout=15) as client:
+            for _ in range(3):
+                users, sha = await self.read(client)
+                if len(users) >= 10 or any(u["username"] == username for u in users):
+                    raise ValueError("Account limit or duplicate username")
+                user = {"id":secrets.token_hex(16),"assigned_to":assigned_to,"username":username,"password_hash":password_hash(password),"active":True}
+                body = {"message":"Update staff account store","branch":"main","content":base64.b64encode(json.dumps(users+[user]).encode()).decode()}
+                if sha:
+                    body["sha"] = sha
+                r = await client.put(self.url,headers=self.headers,json=body)
+                if r.status_code in (409,422):
+                    continue
+                r.raise_for_status()
+                return {k:v for k,v in user.items() if k != "password_hash"}
+            raise RuntimeError("Concurrent update; retry")
+
+    async def authenticate(self, username, password):
+        if len(password)>128:
+            return None
+        async with httpx.AsyncClient(timeout=15) as client:
+            users, _ = await self.read(client)
+        for user in users:
+            if user["username"] == username.strip().lower() and user["active"] and verify_password(password,user["password_hash"]):
+                return user["id"]
+        return None
