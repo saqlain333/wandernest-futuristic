@@ -95,7 +95,7 @@ _studio_auth = HTTPBasic(auto_error=False)
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
 def studio(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     password = os.getenv("VOUCHER_STUDIO_PASSWORD", "")
-    if len(password) < 24:
+    if len(password) < 8:
         raise HTTPException(503, "Staff access is not configured")
     username = os.getenv("VOUCHER_STUDIO_USER", "staff")
     valid_user = credentials is not None and secrets.compare_digest(credentials.username.encode(), username.encode())
