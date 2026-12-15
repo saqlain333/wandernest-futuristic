@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "policy": {
+    "guestPersonalData": false,
+    "bookingReferences": false,
+    "supplierRatesInGuestVoucher": false,
+    "sourceReviewRequired": true,
+    "unverifiedDetailsMustNotBePresentedAsConfirmed": true
+  },
+  "hotels": [],
+  "activities": [],
+  "transferTemplates": [],
+  "voucherTemplates": [],
+  "destinationInstructions": [],
+  "sourceReviews": []
+}
