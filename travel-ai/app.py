@@ -201,7 +201,7 @@ async def manage_users(request: Request):
         users=await StaffStore().list()
     except Exception:
         raise HTTPException(503,"Staff storage unavailable")
-    rows="".join("<li>"+escape(u["assigned_to"])+" — "+escape(u["username"])+"</li>" for u in users)
+    rows="".join('<li><strong>'+escape(u["assigned_to"])+' — '+escape(u["username"])+'</strong> ('+("Active" if u["active"] else "Inactive")+')<form method="post" action="/studio/admin/users/update"><input type="hidden" name="uid" value="'+escape(u["id"],quote=True)+'"><input name="value" placeholder="New name or password" type="password" autocomplete="new-password"><button name="action" value="rename">Edit name</button><button name="action" value="reset">Reset password</button><button name="action" value="toggle">Activate / deactivate</button><button name="action" value="delete">Delete</button></form></li>' for u in users)
     return HTMLResponse('<html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#102b30;color:#e6cfa4;font:16px system-ui;padding:24px"><h1>Staff accounts</h1><p>'+str(len(users))+'/10 accounts</p><ul>'+rows+'</ul><form method="post"><p>Assigned to <input name="assigned_to" required maxlength="100"></p><p>Username <input name="username" required maxlength="40"></p><p>Password <input name="password" type="password" minlength="8" maxlength="128" required></p><button>Create user</button></form><p><a style="color:inherit" href="/studio/admin">Back</a></p></body></html>',headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
 @app.post("/studio/admin/users",include_in_schema=False)
@@ -215,6 +215,22 @@ async def create_staff(request: Request):
         await StaffStore().create(*(f.get(k,[""])[0] for k in ("assigned_to","username","password")))
     except ValueError:
         raise HTTPException(400,"Invalid details, duplicate username or account limit")
+    except Exception:
+        raise HTTPException(503,"Staff storage unavailable")
+    return RedirectResponse("/studio/admin/users",303)
+
+
+@app.post("/studio/admin/users/update",include_in_schema=False)
+async def update_staff(request: Request):
+    if not session_valid(request,"admin") or request.headers.get("origin")!=str(request.base_url).rstrip("/").replace("http://","https://"):
+        raise HTTPException(403,"Forbidden")
+    raw=await request.body()
+    if len(raw)>4096: raise HTTPException(413,"Request too large")
+    f=parse_qs(raw.decode("utf-8",errors="replace"))
+    try:
+        await StaffStore().update(*(f.get(k,[""])[0] for k in ("uid","action","value")))
+    except ValueError:
+        raise HTTPException(400,"Invalid account operation")
     except Exception:
         raise HTTPException(503,"Staff storage unavailable")
     return RedirectResponse("/studio/admin/users",303)
