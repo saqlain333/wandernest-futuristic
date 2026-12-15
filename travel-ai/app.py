@@ -86,14 +86,18 @@ async def chat(request: Request):
 
 # Staff-only editor. Browser HTTP Basic authentication over hosted HTTPS.
 # Fail closed until a strong deployment secret is configured.
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi import Depends, HTTPException
 import secrets
 _studio_auth = HTTPBasic(auto_error=False)
 
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
-def studio(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    if session_valid(request, "staff"):
+        credentials = HTTPBasicCredentials(username=os.getenv("VOUCHER_STUDIO_USER", "staff"), password=os.getenv("VOUCHER_STUDIO_PASSWORD", ""))
+    elif credentials is None:
+        return RedirectResponse("/studio/login", status_code=303)
     password = os.getenv("VOUCHER_STUDIO_PASSWORD", "")
     if len(password) < 8:
         raise HTTPException(503, "Staff access is not configured")
@@ -108,7 +112,11 @@ def studio(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
 
 
 @app.get("/studio/admin", response_class=HTMLResponse, include_in_schema=False)
-def studio_admin(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    if session_valid(request, "admin"):
+        credentials = HTTPBasicCredentials(username=os.getenv("VOUCHER_ADMIN_USER", "Admin"), password=os.getenv("VOUCHER_ADMIN_PASSWORD", ""))
+    elif credentials is None:
+        return RedirectResponse("/studio/login?role=admin", status_code=303)
     username = os.getenv("VOUCHER_ADMIN_USER", "Admin")
     password = os.getenv("VOUCHER_ADMIN_PASSWORD", "")
     if len(password) < 8:
@@ -116,3 +124,43 @@ def studio_admin(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     if not credentials or not secrets.compare_digest(credentials.username.encode(), username.encode()) or not secrets.compare_digest(credentials.password.encode(), password.encode()):
         raise HTTPException(401, "Admin authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Admin"'})
     return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><p>Administrator authenticated.</p><h2>Staff management</h2><p>User creation is unavailable until persistent secure storage is configured.</p><a style="color:inherit" href="/studio">Open Voucher Studio</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+
+
+import hmac, hashlib, time
+from urllib.parse import parse_qs
+
+def role_secret(role):
+    return os.getenv("VOUCHER_ADMIN_PASSWORD" if role=="admin" else "VOUCHER_STUDIO_PASSWORD", "")
+def session_valid(request, role):
+    token=request.cookies.get("wn_"+role,"")
+    try:
+        expiry,nonce,signature=token.split(".")
+        key=role_secret(role)
+        return len(key)>=8 and int(expiry)>time.time() and hmac.compare_digest(signature,hmac.new(key.encode(),(role+"."+expiry+"."+nonce).encode(),hashlib.sha256).hexdigest())
+    except (ValueError,TypeError):
+        return False
+
+@app.get("/studio/login", response_class=HTMLResponse, include_in_schema=False)
+def studio_login(role: str="staff", error: str=""):
+    role="admin" if role=="admin" else "staff"
+    page=Path(__file__).resolve().parent.parent/"operations/studio-login.html"
+    return HTMLResponse(page.read_text().replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
+
+@app.post("/studio/login", include_in_schema=False)
+async def studio_signin(request: Request):
+    if request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://"):
+        raise HTTPException(403,"Invalid origin")
+    raw=await request.body()
+    if len(raw)>4096: raise HTTPException(413,"Request too large")
+    fields=parse_qs(raw.decode("utf-8",errors="replace"))
+    role="admin" if fields.get("role",[""])[0]=="admin" else "staff"
+    username=os.getenv("VOUCHER_ADMIN_USER","Admin") if role=="admin" else os.getenv("VOUCHER_STUDIO_USER","staff")
+    key=role_secret(role)
+    if not reserve_request(): raise HTTPException(429,"Try again later")
+    if len(key)<8 or not secrets.compare_digest(fields.get("username",[""])[0].encode(),username.encode()) or not secrets.compare_digest(fields.get("password",[""])[0].encode(),key.encode()):
+        return RedirectResponse("/studio/login?role="+role+"&error=1",303)
+    expiry=str(int(time.time())+28800); nonce=secrets.token_hex(24)
+    signature=hmac.new(key.encode(),(role+"."+expiry+"."+nonce).encode(),hashlib.sha256).hexdigest()
+    response=RedirectResponse("/studio/admin" if role=="admin" else "/studio",303)
+    response.set_cookie("wn_"+role,expiry+"."+nonce+"."+signature,max_age=28800,secure=True,httponly=True,samesite="strict",path="/studio")
+    return response
