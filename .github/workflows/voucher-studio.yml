@@ -17,11 +17,24 @@ jobs:
           import os
           from fastapi.testclient import TestClient
           from app import app
-          c=TestClient(app)
+          c=TestClient(app, base_url='https://testserver')
           os.environ.pop('VOUCHER_STUDIO_PASSWORD',None)
-          assert c.get('/studio').status_code==503
+          assert c.get('/studio',auth=('staff','wrong')).status_code==503
           os.environ['VOUCHER_STUDIO_PASSWORD']='test-only-not-a-production-secret'
-          assert c.get('/studio').status_code==401
+          assert c.get('/studio',follow_redirects=False).status_code==303
+          assert 'Welcome back' in c.get('/studio').text
+          os.environ['VOUCHER_ADMIN_PASSWORD']='test-admin-secret-only'
+          def login(role,user,password):
+              return c.post('/studio/login',data={'role':role,'username':user,'password':password},headers={'origin':'https://testserver'},follow_redirects=False)
+          assert 'error=1' in login('staff','staff','wrong').headers['location']
+          assert login('staff','staff',os.environ['VOUCHER_STUDIO_PASSWORD']).headers['location']=='/studio'
+          assert c.get('/studio').status_code==200
+          assert c.get('/studio/admin',follow_redirects=False).status_code==303
+          c.cookies.clear()
+          assert login('admin','Admin',os.environ['VOUCHER_ADMIN_PASSWORD']).headers['location']=='/studio/admin'
+          assert 'Administrator authenticated' in c.get('/studio/admin').text
+          assert c.get('/studio',follow_redirects=False).status_code==303
+          c.cookies.clear()
           assert c.get('/studio',auth=('staff','wrong')).status_code==401
           r=c.get('/studio',auth=('staff',os.environ['VOUCHER_STUDIO_PASSWORD']))
           assert r.status_code==200 and r.headers['cache-control']=='no-store'
