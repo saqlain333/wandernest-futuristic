@@ -74,3 +74,5 @@ jobs:
               browser.close()
           print('Authentication, sample voucher and PDF checks passed')
           PY
+
+      - run: python tests/test_voucher_flight.py
