@@ -93,8 +93,8 @@ import secrets
 _studio_auth = HTTPBasic(auto_error=False)
 
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
-def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
-    if session_valid(request, "staff"):
+async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    if await managed_session_valid(request) or session_valid(request, "staff"):
         credentials = HTTPBasicCredentials(username=os.getenv("VOUCHER_STUDIO_USER", "staff"), password=os.getenv("VOUCHER_STUDIO_PASSWORD", ""))
     elif credentials is None:
         return RedirectResponse("/studio/login", status_code=303)
@@ -123,7 +123,7 @@ def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_
         raise HTTPException(503, "Admin access is not configured")
     if not credentials or not secrets.compare_digest(credentials.username.encode(), username.encode()) or not secrets.compare_digest(credentials.password.encode(), password.encode()):
         raise HTTPException(401, "Admin authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Admin"'})
-    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><p>Administrator authenticated.</p><h2>Staff management</h2><p>User creation is unavailable until persistent secure storage is configured.</p><a style="color:inherit" href="/studio">Open Voucher Studio</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><p>Administrator authenticated.</p><h2>Staff management</h2><p><a style="color:inherit" href="/studio/admin/users">Manage staff accounts</a></p><a style="color:inherit" href="/studio">Open Voucher Studio</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
 
 
 import hmac, hashlib, time
@@ -158,9 +158,63 @@ async def studio_signin(request: Request):
     key=role_secret(role)
     if not reserve_request(): raise HTTPException(429,"Try again later")
     if len(key)<8 or not secrets.compare_digest(fields.get("username",[""])[0].encode(),username.encode()) or not secrets.compare_digest(fields.get("password",[""])[0].encode(),key.encode()):
+        if role=="staff" and os.getenv("AUTH_GITHUB_TOKEN"):
+            try:
+                uid=await StaffStore().authenticate(fields.get("username",[""])[0],fields.get("password",[""])[0])
+                if uid:
+                    expiry=str(int(time.time())+28800)
+                    payload=uid+"."+expiry
+                    sig=hmac.new(managed_key(),payload.encode(),hashlib.sha256).hexdigest()
+                    response=RedirectResponse("/studio",303)
+                    response.set_cookie("wn_managed",payload+"."+sig,max_age=28800,secure=True,httponly=True,samesite="strict",path="/studio")
+                    return response
+            except Exception:
+                raise HTTPException(503,"Staff storage unavailable")
         return RedirectResponse("/studio/login?role="+role+"&error=1",303)
     expiry=str(int(time.time())+28800); nonce=secrets.token_hex(24)
     signature=hmac.new(key.encode(),(role+"."+expiry+"."+nonce).encode(),hashlib.sha256).hexdigest()
     response=RedirectResponse("/studio/admin" if role=="admin" else "/studio",303)
     response.set_cookie("wn_"+role,expiry+"."+nonce+"."+signature,max_age=28800,secure=True,httponly=True,samesite="strict",path="/studio")
     return response
+
+
+from auth_store import StaffStore
+from html import escape
+
+def managed_key():
+    return hashlib.sha256(os.environ["AUTH_GITHUB_TOKEN"].encode()+b":wandernest-managed-session").digest()
+
+async def managed_session_valid(request):
+    try:
+        uid,expiry,sig=request.cookies.get("wn_managed","").split(".")
+        if int(expiry)<=time.time() or not hmac.compare_digest(sig,hmac.new(managed_key(),(uid+"."+expiry).encode(),hashlib.sha256).hexdigest()):
+            return False
+        return any(u["id"]==uid and u["active"] for u in await StaffStore().list())
+    except Exception:
+        return False
+
+@app.get("/studio/admin/users",include_in_schema=False)
+async def manage_users(request: Request):
+    if not session_valid(request,"admin"):
+        return RedirectResponse("/studio/login?role=admin",303)
+    try:
+        users=await StaffStore().list()
+    except Exception:
+        raise HTTPException(503,"Staff storage unavailable")
+    rows="".join("<li>"+escape(u["assigned_to"])+" — "+escape(u["username"])+"</li>" for u in users)
+    return HTMLResponse('<html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#102b30;color:#e6cfa4;font:16px system-ui;padding:24px"><h1>Staff accounts</h1><p>'+str(len(users))+'/10 accounts</p><ul>'+rows+'</ul><form method="post"><p>Assigned to <input name="assigned_to" required maxlength="100"></p><p>Username <input name="username" required maxlength="40"></p><p>Password <input name="password" type="password" minlength="8" maxlength="128" required></p><button>Create user</button></form><p><a style="color:inherit" href="/studio/admin">Back</a></p></body></html>',headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
+
+@app.post("/studio/admin/users",include_in_schema=False)
+async def create_staff(request: Request):
+    if not session_valid(request,"admin") or request.headers.get("origin")!=str(request.base_url).rstrip("/").replace("http://","https://"):
+        raise HTTPException(403,"Forbidden")
+    raw=await request.body()
+    if len(raw)>4096: raise HTTPException(413,"Request too large")
+    f=parse_qs(raw.decode("utf-8",errors="replace"))
+    try:
+        await StaffStore().create(*(f.get(k,[""])[0] for k in ("assigned_to","username","password")))
+    except ValueError:
+        raise HTTPException(400,"Invalid details, duplicate username or account limit")
+    except Exception:
+        raise HTTPException(503,"Staff storage unavailable")
+    return RedirectResponse("/studio/admin/users",303)
