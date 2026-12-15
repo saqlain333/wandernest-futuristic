@@ -105,32 +105,3 @@ def studio(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
     return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
-
-# Optional flight schedule provider; never infer a schedule from an AI answer.
-from datetime import date
-from urllib.request import urlopen
-from urllib.parse import urlencode
-@app.get("/studio/flight", include_in_schema=False)
-def studio_flight(number: str, day: date, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
-    studio(credentials)
-    number = number.strip().upper().replace(" ", "")
-    if not re.fullmatch(r"[A-Z0-9]{2}[0-9]{1,4}[A-Z]?", number):
-        raise HTTPException(400, "Invalid flight number")
-    key = os.getenv("AVIATIONSTACK_API_KEY")
-    if not key:
-        return JSONResponse({"error":"Flight lookup not configured. Enter ticket details manually."}, 503)
-    if not reserve_request():
-        raise HTTPException(429, "Lookup limit reached")
-    try:
-        query = urlencode({"access_key":key,"flight_iata":number,"flight_date":day.isoformat()})
-        with urlopen("https://api.aviationstack.com/v1/flights?"+query, timeout=12) as response:
-            data = json.loads(response.read(1000000))
-        matches = [f for f in data.get("data",[]) if f.get("flight_date")==day.isoformat() and f.get("flight",{}).get("iata")==number]
-        if len(matches)!=1:
-            raise HTTPException(404, "No unique flight found. Enter ticket details manually.")
-        f=matches[0]
-        return {"number":number,"date":day.isoformat(),"source":"aviationstack","departure":{k:f["departure"].get(k) for k in ("airport","iata","scheduled","terminal")},"arrival":{k:f["arrival"].get(k) for k in ("airport","iata","scheduled","terminal")}}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(502, "Flight lookup unavailable. Enter ticket details manually.")
