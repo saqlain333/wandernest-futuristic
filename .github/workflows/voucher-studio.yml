@@ -58,7 +58,7 @@ jobs:
               page.locator('[name="flight0"]').fill('TEST123')
               page.locator('[name="flight1"]').fill('DPS')
               page.locator('[name="flight4"]').fill('DPS')
-              page.locator('[name="itinerary"]').fill('Kintamani\\nHandara Gate')
+              page.locator('[name="itinerary"]').fill('Kintamani\nHandara Gate')
               page.locator('#smart-arrange').click()
               draft=page.locator('[name="itinerary"]').input_value()
               assert len(draft.splitlines())==5
