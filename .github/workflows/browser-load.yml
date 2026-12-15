@@ -31,18 +31,17 @@ jobs:
               const sessions=[];
               for(let i=0;i<100;i++){
                 const context=await browser.newContext({viewport:{width:390,height:844}});
-                await context.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')?r.continue():r.abort());
+                await context.route('**/*',async r=>{const url=r.request().url();if(url.startsWith('http://127.0.0.1:8765/'))return r.continue();if(url==='https://wandernest-nova-voice.onrender.com/health')return r.fulfill({json:{service:'travel-ai',ready:true}});if(url==='https://wandernest-nova-voice.onrender.com/chat'){const q=r.request().postDataJSON().messages.at(-1).content;const m=q.match(/(\d+) Nights (Bali|Thailand|Vietnam|Dubai|Sri Lanka)/);if(!m)return r.fulfill({status:400,json:{error:'Unexpected prompt'}});return r.fulfill({json:{reply:Array.from({length:Number(m[1])+1},(_,j)=>'Day '+(j+1)+': '+m[2]+' — sightseeing\nMorning: Explore city').join('\n')}});}return r.abort();});
                 sessions.push(await context.newPage());
               }
               const start=Date.now();
               const results=await Promise.allSettled(sessions.map(async(page,i)=>{
                 const [destination,nights]=[['Bali',5],['Thailand',4],['Vietnam',6],['Dubai',5],['Sri Lanka',7]][i%5];
                 await page.goto('http://127.0.0.1:8765/planner.html',{waitUntil:'domcontentloaded',timeout:120000});
-                await page.locator('#prompt').fill(nights+' Nights '+destination,{timeout:120000});
-                await page.locator('button.primary').click({timeout:120000});
-                await page.waitForURL('**/journey.html',{timeout:120000});
-                const data=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('wn-journey')));
-                if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error('Session '+i+' itinerary mismatch');
+                await page.locator('#chat-input').fill(nights+' Nights '+destination,{timeout:120000});
+                await page.locator('#chat-send').click({timeout:120000});
+                await page.locator('#result article').first().waitFor({timeout:120000});
+                if(!(await page.locator('#result h2').textContent()).includes(destination)||await page.locator('#result article').count()!==nights+1)throw Error('Session '+i+' itinerary mismatch');
                 return i;
               }));
               const failures=results.filter(x=>x.status==='rejected');
