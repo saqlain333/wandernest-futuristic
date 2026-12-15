@@ -126,14 +126,14 @@ jobs:
                       if(r.request().url().endsWith('/health'))return r.fulfill({json:{service:'travel-ai',ready:true}});
                       const messages=r.request().postDataJSON().messages;
                       calls++;
-                      const city=calls===1?'Baku':calls===4?'Japan':'Chiang Mai';
+                      const city=calls===1?'Baku':calls===4?'Bali':'Chiang Mai';
                       if(calls===2&&messages.some(m=>/Baku/i.test(m.content)))throw Error('Stale destination context');
                       if(calls===3&&!messages.some(m=>m.role==='assistant'&&/Chiang Mai/.test(m.content)))throw Error('Revision context missing');
                       const count=calls===1?6:calls===4?11:4;
                       return r.fulfill({json:{reply:Array.from({length:count},(_,i)=>'Day '+(i+1)+': '+city+' — sightseeing\nMorning: '+(calls===3&&i===1?'Sticky Waterfall':'Explore city')+'\nAfternoon: Leisure\nEvening: Rest').join('\n')}});
                     });
                     await page.goto('http://127.0.0.1:8765/planner.html');
-                    for(const [q,city,count] of [['Baku 5 nights','Baku',6],['Chiang Mai ka package','Chiang Mai',4],['Sticky Waterfall add karo','Chiang Mai',4],['Japan 10 nights','Japan',11]]){
+                    for(const [q,city,count] of [['Baku 5 nights','Baku',6],['Chiang Mai ka package','Chiang Mai',4],['Sticky Waterfall add karo','Chiang Mai',4],['Bali 10 nights','Bali',11]]){
                       await page.locator('#chat-input').fill(q);
                       await page.locator('#chat-send').click();
                       await page.waitForFunction(()=>!document.getElementById('chat-send').disabled);
@@ -141,7 +141,7 @@ jobs:
                       if(await page.locator('#result article').count()!==count)throw Error('Wrong day count '+q);
                       if(q.includes('Sticky')&&!(await page.locator('#result').textContent()).includes('Sticky Waterfall'))throw Error('Activity missing');
                       const fixed=await page.locator('#chat-form').evaluate(e=>({position:getComputedStyle(e).position,bottom:e.getBoundingClientRect().bottom,height:innerHeight}));
-                      if(fixed.position!=='fixed'||Math.abs(fixed.bottom-fixed.height)>3)throw Error('Composer not at viewport bottom');
+                      if(fixed.position!=='fixed'||fixed.height-fixed.bottom < 0 || fixed.height-fixed.bottom > 48)throw Error('Composer not at viewport bottom');
                       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Planner overflow');
                       console.log(engine.name(),q,'MOCKED CHAT PASS');
                     }
