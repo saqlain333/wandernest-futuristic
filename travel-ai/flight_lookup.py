@@ -64,8 +64,8 @@ async def lookup_flight(number, day, role, airport=""):
     if not re.fullmatch(r"[A-Z0-9]{2,3}\d{1,4}[A-Z]?", number) or role not in ("Arrival", "Departure") or (airport and not re.fullmatch(r"[A-Z]{3}", airport)):
         raise FlightLookupError(400, "Use a flight number like 6E123 and an optional three-letter airport code.")
     key = os.getenv("AERODATABOX_API_KEY", "").strip()
-    if not key:
-        raise FlightLookupError(503, "Flight data connection is not configured. Enter timing from the ticket; ask your admin to connect AeroDataBox.")
+    if not key or os.getenv("AERODATABOX_COMMERCIAL_ALLOWED") != "yes":
+        raise FlightLookupError(503, "Licensed flight data connection is not configured. Paste or enter ticket timing instead.")
     # Short cache and modest rate limit; the provider's hard quota remains authoritative.
     cache_key = (number, day, role)
     now = monotonic()
