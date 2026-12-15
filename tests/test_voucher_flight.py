@@ -96,6 +96,7 @@ with sync_playwright() as p:
     page.unroute("https://testserver/studio/flight-lookup")
     page.route("https://testserver/studio/flight-lookup",lambda route:route.fulfill(status=503,json={"error":"Provider unavailable; use ticket details."}))
     fill("flight0","6E999")
+    assert page.locator("[name=itinerary]").input_value()=="Coral Island\nAlcazar"
     page.locator("#lookup-Arrival").click()
     page.wait_for_function("document.querySelector('#lookup-Arrival-status').textContent.includes('Provider unavailable')")
     assert page.locator("[name=flight2]").input_value()==""
