@@ -157,6 +157,7 @@ with sync_playwright() as p:
     assert page.locator("[name=flight2]").input_value()==""
     fill("flight2","12:00")
     assert page.locator("[name=flight2]").input_value()=="12:00"
+    page.locator("details").filter(has=page.locator("#ticket-paste")).locator("summary").click()
     page.locator("#ticket-paste").fill("Arrival: 6E123 BKK 2027-01-02 10:30\nDeparture: 6E456 BKK 2027-01-05 14:00")
     page.locator("#ticket-import").click()
     assert page.locator("[name=flight0]").input_value()=="6E123"
