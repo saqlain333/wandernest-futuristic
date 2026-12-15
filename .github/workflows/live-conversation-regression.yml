@@ -1,0 +1,38 @@
+name: Live conversation regression
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/live-conversation-regression.yml'
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify actual deployed AI
+        run: |
+          python - <<'PY'
+          import json, urllib.request, re
+          base = 'https://wandernest-nova-voice.onrender.com'
+          origin = 'https://wandernest-dmc-preview.onrender.com'
+          with urllib.request.urlopen(base+'/health', timeout=90) as r:
+              assert json.load(r)['ready']
+          messages = []
+          def ask(q):
+              messages.append({'role':'user','content':q})
+              req = urllib.request.Request(base+'/chat', data=json.dumps({'messages':messages}).encode(), headers={'Content-Type':'application/json','Origin':origin})
+              with urllib.request.urlopen(req, timeout=90) as r:
+                  reply = json.load(r)['reply']
+              assert reply.strip()
+              messages.append({'role':'assistant','content':reply[:12000]})
+              print('HTTP 200; reply length:',len(reply))
+              return reply
+          first = ask('Japan itinerary 5 nights Tokyo, 2 adults. Day by day in English.')
+          assert 'tokyo' in first.lower()
+          second = ask('Add 2 nights in Kyoto to the existing 5 nights, total 7 nights. Rewrite the full day-wise itinerary, keep Tokyo.')
+          assert 'kyoto' in second.lower() and 'tokyo' in second.lower()
+          assert re.search(r'day\s*8\b',second,re.I), 'Missing departure day 8'
+          third = ask('What is the best way to travel from Tokyo to Kyoto? Answer briefly, do not regenerate itinerary.')
+          assert re.search(r'train|shinkansen|rail',third,re.I)
+          print('Live multi-turn checks passed')
+          PY
