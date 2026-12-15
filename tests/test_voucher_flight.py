@@ -140,10 +140,20 @@ with sync_playwright() as p:
     assert not errors,errors
     page.unroute("https://testserver/studio/flight-lookup")
     # Browser receives sourced Groq result and fills it without requiring external navigation.
-    fill("arrival","2026-12-16");fill("flight0","AI2356");fill("flight1","DEL")
-    page.route("https://testserver/studio/flight-lookup",lambda route:route.fulfill(json={"options":web}))
-    page.locator("#lookup-Arrival").click()
+    calls=[]
+    def respond_web(route):
+        calls.append(route.request.post_data_json)
+        route.fulfill(json={"options":web})
+    page.route("https://testserver/studio/flight-lookup",respond_web)
+    fill("arrival","2026-12-16");fill("flight0","AI2356")
+    # Leaving the flight number field automatically uses the voucher date.
+    page.locator('[name="guest"]').focus()
     page.wait_for_function("document.querySelector('[name=flight2]').value==='18:35'")
+    assert calls==[{"number":"AI2356","date":"2026-12-16","role":"Arrival","airport":""}],calls
+    assert page.locator('[name="flight1"]').input_value()=="DEL"
+    page.locator('[name="flight0"]').focus()
+    page.locator('[name="guest"]').focus()
+    assert len(calls)==1
     assert "Groq web search" in page.locator("#lookup-Arrival-status").inner_text()
     assert "BKK 15:10" in page.locator("#lookup-Arrival-status").inner_text()
     assert page.locator("#lookup-Arrival-status a").get_attribute("href")==source
@@ -168,4 +178,5 @@ with sync_playwright() as p:
     assert page.locator("[name=flight2]").input_value()=="10:30"
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")
+
 
