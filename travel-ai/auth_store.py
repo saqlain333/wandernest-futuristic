@@ -66,3 +66,30 @@ class StaffStore:
             if user["username"] == username.strip().lower() and user["active"] and verify_password(password,user["password_hash"]):
                 return user["id"]
         return None
+
+    async def update(self, uid, action, value=""):
+        async with httpx.AsyncClient(timeout=15) as client:
+            for _ in range(3):
+                users, sha = await self.read(client)
+                user = next((u for u in users if u["id"] == uid), None)
+                if not user:
+                    raise ValueError("Unknown account")
+                if action == "delete":
+                    users.remove(user)
+                elif action == "toggle":
+                    user["active"] = not user["active"]
+                    user["id"] = secrets.token_hex(16)
+                elif action == "rename" and 1 <= len(value.strip()) <= 100:
+                    user["assigned_to"] = value.strip()
+                elif action == "reset" and 8 <= len(value) <= 128 and value.lower() != user["username"]:
+                    user["password_hash"] = password_hash(value)
+                    user["id"] = secrets.token_hex(16)
+                else:
+                    raise ValueError("Invalid operation")
+                body = {"message":"Update staff account store","branch":"main","sha":sha,"content":base64.b64encode(json.dumps(users).encode()).decode()}
+                r = await client.put(self.url, headers=self.headers, json=body)
+                if r.status_code in (409,422):
+                    continue
+                r.raise_for_status()
+                return
+            raise RuntimeError("Concurrent update; retry")
