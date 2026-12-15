@@ -82,3 +82,25 @@ async def chat(request: Request):
     except Exception as exc:
         print("Groq upstream exception type:", type(exc).__name__, flush=True)
         return JSONResponse({"error":"Model temporarily unavailable"}, 502)
+
+
+# Staff-only editor. Browser HTTP Basic authentication over hosted HTTPS.
+# Fail closed until a strong deployment secret is configured.
+from fastapi.responses import HTMLResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Depends, HTTPException
+import secrets
+_studio_auth = HTTPBasic(auto_error=False)
+
+@app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
+def studio(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    password = os.getenv("VOUCHER_STUDIO_PASSWORD", "")
+    if len(password) < 24:
+        raise HTTPException(503, "Staff access is not configured")
+    username = os.getenv("VOUCHER_STUDIO_USER", "staff")
+    valid_user = credentials is not None and secrets.compare_digest(credentials.username.encode(), username.encode())
+    valid_password = credentials is not None and secrets.compare_digest(credentials.password.encode(), password.encode())
+    if not (valid_user and valid_password):
+        raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
+    page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
+    return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
