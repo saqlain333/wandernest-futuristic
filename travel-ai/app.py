@@ -111,6 +111,36 @@ async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_
 
 
 
+from flight_lookup import lookup_flight, FlightLookupError
+
+@app.post("/studio/flight-lookup", include_in_schema=False)
+async def studio_flight_lookup(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    headers = {"Cache-Control": "no-store"}
+    staff_password = os.getenv("VOUCHER_STUDIO_PASSWORD", "")
+    basic_valid = bool(credentials and len(staff_password)>=8 and
+        secrets.compare_digest(credentials.username.encode(), os.getenv("VOUCHER_STUDIO_USER","staff").encode()) and
+        secrets.compare_digest(credentials.password.encode(), staff_password.encode()))
+    if not (basic_valid or session_valid(request, "staff") or await managed_session_valid(request)):
+        return JSONResponse({"error":"Staff login required."}, 401, headers=headers)
+    if request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://"):
+        return JSONResponse({"error":"Invalid origin."}, 403, headers=headers)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw)>1024:
+            return JSONResponse({"error":"Request too large."}, 413, headers=headers)
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError()
+        options = await lookup_flight(data.get("number",""), data.get("date",""), data.get("role",""), data.get("airport",""))
+        return JSONResponse({"options":options, "source":"AeroDataBox"}, headers=headers)
+    except FlightLookupError as exc:
+        return JSONResponse({"error":str(exc)}, exc.status, headers=headers)
+    except (ValueError, TypeError):
+        return JSONResponse({"error":"Invalid flight lookup."}, 400, headers=headers)
+
+
 @app.get("/studio/admin", response_class=HTMLResponse, include_in_schema=False)
 def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     if session_valid(request, "admin"):
@@ -244,3 +274,4 @@ def studio_logout(request: Request):
     for cookie in ("wn_staff","wn_admin","wn_managed"):
         response.delete_cookie(cookie,path="/studio",secure=True,httponly=True,samesite="strict")
     return response
+
