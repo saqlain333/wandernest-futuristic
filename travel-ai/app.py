@@ -107,7 +107,7 @@ async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_
     if not (valid_user and valid_password):
         raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
     page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
-    return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+    return HTMLResponse(page.read_text(encoding="utf-8").replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
 
 
@@ -123,7 +123,7 @@ def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_
         raise HTTPException(503, "Admin access is not configured")
     if not credentials or not secrets.compare_digest(credentials.username.encode(), username.encode()) or not secrets.compare_digest(credentials.password.encode(), password.encode()):
         raise HTTPException(401, "Admin authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Admin"'})
-    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><p>Administrator authenticated.</p><h2>Staff management</h2><p><a style="color:inherit" href="/studio/admin/users">Manage staff accounts</a></p><a style="color:inherit" href="/studio">Open Voucher Studio</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><form method="post" action="/studio/logout" class="no-print"><button type="submit">Logout</button></form><p>Administrator authenticated.</p><h2>Staff management</h2><p><a style="color:inherit" href="/studio/admin/users">Manage staff accounts</a></p><a style="color:inherit" href="/studio">Open Voucher Studio</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
 
 import hmac, hashlib, time
@@ -202,7 +202,7 @@ async def manage_users(request: Request):
     except Exception:
         raise HTTPException(503,"Staff storage unavailable")
     rows="".join('<li><strong>'+escape(u["assigned_to"])+' — '+escape(u["username"])+'</strong> ('+("Active" if u["active"] else "Inactive")+')<form method="post" action="/studio/admin/users/update"><input type="hidden" name="uid" value="'+escape(u["id"],quote=True)+'"><input name="value" placeholder="New name or password" type="password" autocomplete="new-password"><button name="action" value="rename">Edit name</button><button name="action" value="reset">Reset password</button><button name="action" value="toggle">Activate / deactivate</button><button name="action" value="delete">Delete</button></form></li>' for u in users)
-    return HTMLResponse('<html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#102b30;color:#e6cfa4;font:16px system-ui;padding:24px"><h1>Staff accounts</h1><p>'+str(len(users))+'/10 accounts</p><ul>'+rows+'</ul><form method="post"><p>Assigned to <input name="assigned_to" required maxlength="100"></p><p>Username <input name="username" required maxlength="40"></p><p>Password <input name="password" type="password" minlength="8" maxlength="128" required></p><button>Create user</button></form><p><a style="color:inherit" href="/studio/admin">Back</a></p></body></html>',headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
+    return HTMLResponse('<html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#102b30;color:#e6cfa4;font:16px system-ui;padding:24px"><h1>Staff accounts</h1><form method="post" action="/studio/logout" class="no-print"><button type="submit">Logout</button></form><p>'+str(len(users))+'/10 accounts</p><ul>'+rows+'</ul><form method="post"><p>Assigned to <input name="assigned_to" required maxlength="100"></p><p>Username <input name="username" required maxlength="40"></p><p>Password <input name="password" type="password" minlength="8" maxlength="128" required></p><button>Create user</button></form><p><a style="color:inherit" href="/studio/admin">Back</a></p></body></html>',headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
 @app.post("/studio/admin/users",include_in_schema=False)
 async def create_staff(request: Request):
@@ -234,3 +234,13 @@ async def update_staff(request: Request):
     except Exception:
         raise HTTPException(503,"Staff storage unavailable")
     return RedirectResponse("/studio/admin/users",303)
+
+
+@app.post("/studio/logout",include_in_schema=False)
+def studio_logout(request: Request):
+    if request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://"):
+        raise HTTPException(403,"Invalid origin")
+    response=RedirectResponse("/studio/login",303,headers={"Cache-Control":"no-store"})
+    for cookie in ("wn_staff","wn_admin","wn_managed"):
+        response.delete_cookie(cookie,path="/studio",secure=True,httponly=True,samesite="strict")
+    return response
