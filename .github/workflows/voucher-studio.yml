@@ -52,6 +52,25 @@ jobs:
               assert page.locator('#voucher').is_visible()
               assert '2 Nights / 3 Days' in page.locator('#voucher').inner_text()
               assert page.pdf(format='A4').startswith(b'%PDF')
+              assert page.locator('#activity').count()==0
+              page.locator('[name="departure"]').fill('2027-01-05')
+              page.locator('#hotels input').nth(2).fill('2027-01-05')
+              page.locator('[name="flight0"]').fill('TEST123')
+              page.locator('[name="flight1"]').fill('DPS')
+              page.locator('[name="flight4"]').fill('DPS')
+              page.locator('[name="itinerary"]').fill('Kintamani\\nHandara Gate')
+              page.locator('#smart-arrange').click()
+              draft=page.locator('[name="itinerary"]').input_value()
+              assert len(draft.splitlines())==5
+              assert 'Airport pickup: DPS to Sample Hotel' in draft
+              assert 'Airport drop: Sample Hotel to DPS' in draft
+              assert 'TEST123' in draft and '08:00 AM' in draft and '09:00 AM' in draft
+              page.get_by_role('button',name='Generate voucher preview').click()
+              assert '4 Nights / 5 Days' in page.locator('#voucher').inner_text()
+              assert page.pdf(format='A4').startswith(b'%PDF')
+              page.locator('[name="itinerary"]').fill('Unknown custom activity')
+              page.locator('#smart-arrange').click()
+              assert 'Unknown custom activity' in page.locator('[name="itinerary"]').input_value()
               browser.close()
           print('Authentication, sample voucher and PDF checks passed')
           PY
