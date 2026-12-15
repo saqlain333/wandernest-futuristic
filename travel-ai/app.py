@@ -105,3 +105,14 @@ def studio(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
     return HTMLResponse(page.read_text(encoding="utf-8"), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
+
+
+@app.get("/studio/admin", response_class=HTMLResponse, include_in_schema=False)
+def studio_admin(credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    username = os.getenv("VOUCHER_ADMIN_USER", "Admin")
+    password = os.getenv("VOUCHER_ADMIN_PASSWORD", "")
+    if len(password) < 8:
+        raise HTTPException(503, "Admin access is not configured")
+    if not credentials or not secrets.compare_digest(credentials.username.encode(), username.encode()) or not secrets.compare_digest(credentials.password.encode(), password.encode()):
+        raise HTTPException(401, "Admin authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Admin"'})
+    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><p>Administrator authenticated.</p><h2>Staff management</h2><p>User creation is unavailable until persistent secure storage is configured.</p><a style="color:inherit" href="/studio">Open Voucher Studio</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
