@@ -34,7 +34,7 @@ class FakeClient:
         assert headers["X-RapidAPI-Key"]=="test-only"
         assert params["dateLocalRole"]=="Arrival"
         return FakeResponse()
-with patch.dict(os.environ,{"AERODATABOX_API_KEY":"test-only"}), patch.object(flight_lookup.httpx,"AsyncClient",return_value=FakeClient()):
+with patch.dict(os.environ,{"AERODATABOX_API_KEY":"test-only","AERODATABOX_COMMERCIAL_ALLOWED":"yes"}), patch.object(flight_lookup.httpx,"AsyncClient",return_value=FakeClient()):
     assert asyncio.run(lookup_flight("6E 123","2027-01-02","Arrival","BKK"))[0]["time"]=="10:30"
 
 os.environ["VOUCHER_STUDIO_PASSWORD"]="test-only-staff-password"
@@ -102,5 +102,13 @@ with sync_playwright() as p:
     assert page.locator("[name=flight2]").input_value()==""
     fill("flight2","12:00")
     assert page.locator("[name=flight2]").input_value()=="12:00"
+    page.locator("#ticket-paste").fill("Arrival: 6E123 BKK 2027-01-02 10:30\nDeparture: 6E456 BKK 2027-01-05 14:00")
+    page.locator("#ticket-import").click()
+    assert page.locator("[name=flight0]").input_value()=="6E123"
+    assert page.locator("[name=flight2]").input_value()=="10:30"
+    assert page.locator("[name=flight5]").input_value()=="14:00"
+    page.locator("#ticket-paste").fill("Arrival: 6E123 BKK 2027-01-01 15:30")
+    page.locator("#ticket-import").click()
+    assert page.locator("[name=flight2]").input_value()=="10:30"
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")
