@@ -1,0 +1,44 @@
+name: Voucher Studio QA
+on:
+  push:
+    branches: [activity-library-development]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install -r travel-ai/requirements.txt httpx playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          PYTHONPATH=travel-ai python - <<'PY'
+          import os
+          from fastapi.testclient import TestClient
+          from app import app
+          c=TestClient(app)
+          os.environ.pop('VOUCHER_STUDIO_PASSWORD',None)
+          assert c.get('/studio').status_code==503
+          os.environ['VOUCHER_STUDIO_PASSWORD']='test-only-not-a-production-secret'
+          assert c.get('/studio').status_code==401
+          assert c.get('/studio',auth=('staff','wrong')).status_code==401
+          r=c.get('/studio',auth=('staff',os.environ['VOUCHER_STUDIO_PASSWORD']))
+          assert r.status_code==200 and r.headers['cache-control']=='no-store'
+          assert 'Generate voucher preview' in r.text
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              page=browser.new_page(viewport={'width':390,'height':844})
+              page.set_content(r.text)
+              for name,value in {'guest':'Sample Guest','destination':'Bali','pax':'2 Adults','reference':'TEST-001','arrival':'2027-01-01','departure':'2027-01-03','itinerary':'Day 1 Arrival\nDay 2 Tour\nDay 3 Departure'}.items():
+                  page.locator('[name="'+name+'"]').fill(value)
+              for i,value in enumerate(['Sample Hotel','2027-01-01','2027-01-03','Deluxe','Breakfast']):
+                  page.locator('#hotels input').nth(i).fill(value)
+              page.get_by_role('button',name='Generate voucher preview').click()
+              assert page.locator('#voucher').is_visible()
+              assert '2 Nights / 3 Days' in page.locator('#voucher').inner_text()
+              assert page.pdf(format='A4').startswith(b'%PDF')
+              browser.close()
+          print('Authentication, sample voucher and PDF checks passed')
+          PY
