@@ -417,7 +417,11 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             usage.raise_for_status()
             if not free_allowance(usage.json()):
                 raise FlightLookupError(503,"Free search quota or account plan could not be confirmed. No search charged; use ticket details.")
-            response=await client.post(TAVILY_URL+"/search",headers=headers,json={"query":query,"search_depth":"basic","auto_parameters":False,"topic":"general","max_results":8,"include_raw_content":"markdown","include_answer":False,"include_domains":["flightstats.com","trip.com"],"include_usage":True})
+            parameters={"query":query,"search_depth":"basic","auto_parameters":False,"topic":"general","max_results":8,"include_raw_content":"markdown","include_answer":False,"include_domains":["flightstats.com","trip.com"],"include_usage":True}
+            # Recency filter for today's / nearby dates; do not suppress historical travel searches.
+            if abs((requested-date.today()).days)<=7:
+                parameters["time_range"]="month"
+            response=await client.post(TAVILY_URL+"/search",headers=headers,json=parameters)
             if response.status_code in (401,402,403,429,432,433):
                 raise FlightLookupError(503,"Free web search unavailable or quota exhausted. Enter ticket timing.")
             response.raise_for_status()
@@ -448,15 +452,7 @@ async def lookup_tavily_flight(number, day, role, airport=""):
                 if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:
                     for item in payload.get("results",[])[:8]:
                         if isinstance(item,dict) and safe_url(item.get("url")):
-                            p=urlsplit(item["url"]); lines=clean_lines(item.get("raw_content") or item.get("content")); print("VOUCHER_FLIGHT_SOURCE "+str(p.hostname)+p.path[:160]+" lines="+str(len(lines)),flush=True)
-                            if p.path.lower().rstrip("/") in ("/flights/status-ai2356","/v2/flight-tracker/ai/2356"):
-                                selected=set()
-                                for i,line in enumerate(lines[:200]):
-                                    if re.search(r"Scheduled|15:10|18:35|Flight Arrival Times|Flight Departure Times|Dec 16|16-Dec|Check-in closes",line,re.I):
-                                        selected.update(range(max(0,i-3),min(len(lines),i+4)))
-                                # Fixed public flight pages only; redact URLs and cap the output.
-                                sample=[(i,re.sub(r"https?://\S+","[url]",lines[i])[:180]) for i in sorted(selected)[:75]]
-                                print("VOUCHER_FLIGHT_PUBLIC_FORMAT "+p.path+" "+repr(sample)[:7000],flush=True)
+                            p=urlsplit(item["url"]); print("VOUCHER_FLIGHT_SOURCE "+str(p.hostname)+p.path[:160]+" lines="+str(len(clean_lines(item.get("raw_content") or item.get("content")))),flush=True)
     except FlightLookupError:
         raise
     except (httpx.HTTPError,ValueError,TypeError):
