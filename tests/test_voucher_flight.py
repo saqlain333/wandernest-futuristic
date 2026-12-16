@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"travel-ai"))
 from app import app
-from flight_lookup import matches, lookup_flight, FlightLookupError, web_matches
+from flight_lookup import matches, lookup_flight, FlightLookupError, tavily_matches, free_allowance
 import flight_lookup
 
 def flight(number="6E123", date="2027-01-02", time="10:30", code="BKK", status="Scheduled"):
@@ -39,51 +39,119 @@ class FakeClient:
 with patch.dict(os.environ,{"AERODATABOX_API_KEY":"test-only","AERODATABOX_COMMERCIAL_ALLOWED":"yes"}), patch.object(flight_lookup.httpx,"AsyncClient",return_value=FakeClient()):
     assert asyncio.run(lookup_flight("6E 123","2027-01-02","Arrival","BKK"))[0]["time"]=="10:30"
 
-# AI2356 regression fixture models a cited search response; no live charge or key needed.
-source="https://www.flightradar24.com/data/flights/ai2356/schedules/5900281104"
-row={"number":"AI2356","airline":"Air India","departure":{"airport":"BKK","date":"2026-12-16","time":"15:10","terminal":""},"arrival":{"airport":"DEL","date":"2026-12-16","time":"18:35","terminal":""},"status":"scheduled","source_url":source}
-def answer(rows, cite=True):
-    return {"content":json.dumps({"flights":rows}),"annotations":[{"type":"url_citation","url_citation":{"url":source,"title":"AI2356 dated schedule"}}] if cite else []}
-message=answer([row])
-web=web_matches(message,"AI2356","2026-12-16","Arrival","DEL")
+# Public source layouts are exercised with synthetic fixtures; no live key or charge.
+source="https://www.flightstats.com/v2/flight-tracker/AI/2356?date=16&month=12&year=2026"
+flightstats_text="""# Air India AI 2356 Flight Tracker
+## Flight Status
+AI 2356
+Air India
+BKK
+Bangkok
+DEL
+Delhi
+Scheduled
+BKK
+Bangkok, TH
+Bangkok Airport
+Flight Departure Times
+16-Dec-2026
+Scheduled
+15:10 +07
+Actual
+15:45 +07
+Terminal
+N/A
+Gate
+N/A
+DEL
+Delhi, IN
+Delhi Airport
+Flight Arrival Times
+16-Dec-2026
+Scheduled
+18:35 IST
+Estimated
+18:06 IST
+Terminal
+3
+Gate
+N/A
+## Additional Details
+"""
+trip_source="https://www.trip.com/flights/status-ai2356/"
+trip_text="""# AI2356 Flight Status
+BKK-DEL
+Scheduled
+Bangkok(BKK)
+15:45
+Scheduled: 15:10, Dec 16
+Airport
+New Delhi(DEL)
+18:06
+Scheduled: 18:35, Dec 16
+Airport
+Check-in closes at 2026-12-16 14:10.
+## Flight History
+"""
+def search_result(raw=flightstats_text,url=source):
+    return {"results":[{"url":url,"raw_content":raw,"content":""}],"answer":"Untrusted generated answer: 99:99"}
+web=tavily_matches(search_result(),"AI2356","2026-12-16","Arrival","DEL")
 assert len(web)==1 and web[0]["time"]=="18:35" and web[0]["source_url"]==source
-assert web_matches(message,"AI2356","2026-12-16","Departure","BKK")[0]["time"]=="15:10"
-assert web_matches(message,"AI2356","2026-12-17","Arrival","DEL")==[]
-assert web_matches(message,"AI2356","2026-12-16","Arrival","BKK")==[]
-assert web_matches(message,"AI2357","2026-12-16","Arrival")==[]
-assert web_matches(answer([row],False),"AI2356","2026-12-16","Arrival")==[]
-bad=deepcopy(row);bad["source_url"]="https://example.com/made-up"
-assert web_matches(answer([bad]),"AI2356","2026-12-16","Arrival")==[]
-bad=deepcopy(row);bad["arrival"]["time"]="6:35 PM"
-assert web_matches(answer([bad]),"AI2356","2026-12-16","Arrival")==[]
-bad=deepcopy(row);bad["status"]="cancelled"
+assert web[0]["departure"]["time"]=="15:10" and web[0]["arrival"]["terminal"]=="3"
+assert tavily_matches(search_result(),"AI2356","2026-12-16","Departure","BKK")[0]["time"]=="15:10"
+assert tavily_matches(search_result(),"AI2356","2026-12-17","Arrival")==[]
+assert tavily_matches(search_result(),"AI2356","2026-12-16","Arrival","BKK")==[]
+assert tavily_matches(search_result(),"AI2357","2026-12-16","Arrival")==[]
+assert tavily_matches(search_result(flightstats_text,"https://example.com/v2/flight-tracker/AI/2356"),"AI2356","2026-12-16","Arrival")==[]
+assert tavily_matches(search_result(flightstats_text.replace("18:35 IST","99:99 IST")),"AI2356","2026-12-16","Arrival")==[]
+assert tavily_matches(search_result(flightstats_text.replace("Scheduled\nBKK","Cancelled\nBKK",1)),"AI2356","2026-12-17","Arrival")==[]
 try:
-    web_matches(answer([bad]),"AI2356","2026-12-16","Arrival")
+    tavily_matches(search_result(flightstats_text.replace("Scheduled\nBKK","Cancelled\nBKK",1)),"AI2356","2026-12-16","Arrival")
     raise AssertionError("Cancelled flight must not autofill")
 except FlightLookupError as exc: assert exc.status==409
-overnight=deepcopy(row);overnight["departure"]["date"]="2026-12-15"
-assert web_matches(answer([overnight]),"AI2356","2026-12-16","Arrival")[0]["departure"]["date"]=="2026-12-15"
+assert tavily_matches(search_result(trip_text,trip_source),"AI2356","2026-12-16","Arrival")[0]["time"]=="18:35"
+assert tavily_matches(search_result(trip_text.replace("Check-in closes at 2026-12-16 14:10.",""),trip_source),"AI2356","2026-12-16","Arrival")==[]
+assert tavily_matches(search_result(flightstats_text.replace("16-Dec-2026","15-Dec-2026",1)),"AI2356","2026-12-16","Arrival")[0]["departure"]["date"]=="2026-12-15"
+bad=search_result();bad["results"].append({"url":source,"raw_content":flightstats_text.replace("18:35 IST","19:35 IST")})
+assert len(tavily_matches(bad,"AI2356","2026-12-16","Arrival"))==2
+free={"account":{"current_plan":"Researcher","plan_usage":10,"plan_limit":1000,"paygo_usage":0,"paygo_limit":0},"key":{"usage":10,"limit":1000}}
+assert free_allowance(free)
+for changes in ({"current_plan":"Bootstrap"},{"paygo_limit":100},{"plan_usage":1000},{"paygo_limit":None}):
+    modified=deepcopy(free);modified["account"].update(changes);assert not free_allowance(modified)
 class WebResponse:
     status_code=200
+    def __init__(self,json): self.data=json
     def raise_for_status(self): pass
-    def json(self): return {"choices":[{"message":message}]}
+    def json(self): return self.data
 class WebClient:
+    def __init__(self,usage=free): self.usage=usage;self.posts=0
     async def __aenter__(self): return self
     async def __aexit__(self,*args): pass
+    async def get(self,url,headers):
+        assert url==flight_lookup.TAVILY_URL+"/usage" and headers["Authorization"]=="Bearer test-only"
+        return WebResponse(self.usage)
     async def post(self,url,headers,json):
-        assert url==flight_lookup.GROQ_SEARCH_URL
+        self.posts+=1
+        assert url==flight_lookup.TAVILY_URL+"/search"
         assert headers["Authorization"]=="Bearer test-only"
-        assert json["tools"]==[{"type":"browser_search"}] and json["tool_choice"]=="required"
-        assert "AI2356" in json["messages"][0]["content"] and "2026-12-16" in json["messages"][0]["content"]
-        assert "response_format" not in json
-        return WebResponse()
-with patch.dict(os.environ,{"GROQ_API_KEY":"test-only","GROQ_FLIGHT_SEARCH_FREE_CONFIRMED":"yes"}),patch.object(flight_lookup.httpx,"AsyncClient",return_value=WebClient()) as upstream:
+        assert json["search_depth"]=="basic" and json["auto_parameters"] is False and json["include_answer"] is False
+        assert "AI2356" in json["query"] and "2026-12-16" in json["query"] and "2026-12-15" in json["query"]
+        return WebResponse(search_result())
+with patch.dict(os.environ,{"TAVILY_API_KEY":"test-only","GROQ_API_KEY":"must-not-be-used"}),patch.object(flight_lookup.httpx,"AsyncClient",return_value=WebClient()) as upstream:
     assert asyncio.run(lookup_flight("AI 2356","2026-12-16","Arrival","DEL"))[0]["time"]=="18:35"
     assert asyncio.run(lookup_flight("AI2356","2026-12-16","Arrival","DEL"))[0]["time"]=="18:35"
-    assert upstream.call_count==1 # cached, no duplicate request
+    assert upstream.call_count==1 # cache avoids duplicate calls
+paid=deepcopy(free);paid["account"]["paygo_limit"]=50
+paid_client=WebClient(paid)
+with patch.dict(os.environ,{"TAVILY_API_KEY":"test-only"}),patch.object(flight_lookup.httpx,"AsyncClient",return_value=paid_client):
+    try:
+        asyncio.run(lookup_flight("AI2356","2026-12-17","Arrival","DEL"))
+        raise AssertionError("Paid account must reject before search")
+    except FlightLookupError as exc: assert exc.status==503 and paid_client.posts==0
 
 os.environ["VOUCHER_STUDIO_PASSWORD"]="test-only-staff-password"
 os.environ.pop("AERODATABOX_API_KEY",None)
+os.environ.pop("TAVILY_API_KEY",None)
 c=TestClient(app,base_url="https://testserver")
 params={"number":"6E123","date":"2027-01-02","role":"Arrival"}
 auth=("staff",os.environ["VOUCHER_STUDIO_PASSWORD"])
@@ -139,7 +207,7 @@ with sync_playwright() as p:
     assert page.pdf(format="A4").startswith(b"%PDF")
     assert not errors,errors
     page.unroute("https://testserver/studio/flight-lookup")
-    # Browser receives sourced Groq result and fills it without requiring external navigation.
+    # Browser receives sourced web result and fills it without requiring external navigation.
     calls=[]
     def respond_web(route):
         calls.append(route.request.post_data_json)
@@ -154,7 +222,7 @@ with sync_playwright() as p:
     page.locator('[name="flight0"]').focus()
     page.locator('[name="guest"]').focus()
     assert len(calls)==1
-    assert "Groq web search" in page.locator("#lookup-Arrival-status").inner_text()
+    assert "Tavily web search" in page.locator("#lookup-Arrival-status").inner_text()
     assert "BKK 15:10" in page.locator("#lookup-Arrival-status").inner_text()
     assert page.locator("#lookup-Arrival-status a").get_attribute("href")==source
     fill("arrival","2027-01-02")
@@ -178,5 +246,6 @@ with sync_playwright() as p:
     assert page.locator("[name=flight2]").input_value()=="10:30"
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")
+
 
 
