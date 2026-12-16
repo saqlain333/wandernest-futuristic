@@ -141,6 +141,38 @@ async def studio_flight_lookup(request: Request, credentials: HTTPBasicCredentia
         return JSONResponse({"error":"Invalid flight lookup."}, 400, headers=headers)
 
 
+
+# Opt-in, time-limited production smoke test. No new public endpoints or guest data.
+@app.on_event("startup")
+async def flight_smoke_startup():
+    # Only enabled for an explicitly requested diagnostic window.
+    import time, asyncio, httpx
+    from datetime import datetime, timezone
+    until = os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL", "")
+    if not until.isdigit() or not (0 < int(until) - time.time() <= 900):
+        return
+    if not os.getenv("TAVILY_API_KEY", "").strip():
+        print("VOUCHER_FLIGHT_SMOKE missing_provider_key", flush=True)
+        return
+    async def run():
+        try:
+            day = datetime.now(timezone.utc).date().isoformat()
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                         base_url="https://smoke.invalid",
+                                         auth=(os.getenv("VOUCHER_STUDIO_USER","staff"),
+                                               os.getenv("VOUCHER_STUDIO_PASSWORD",""))) as client:
+                result = await client.post("/studio/flight-lookup", headers={"Origin":"https://smoke.invalid"},
+                                           json={"number":"AI2356","date":day,"role":"Arrival","airport":"DEL"})
+            if result.status_code != 200:
+                print("VOUCHER_FLIGHT_SMOKE status="+str(result.status_code)+" message="+str(result.json().get("error",""))[:160], flush=True)
+                return
+            options = result.json().get("options", [])
+            safe = [{k:item.get(k) for k in ("number","date","airport","time","source")} for item in options]
+            print("VOUCHER_FLIGHT_SMOKE status=200 options="+json.dumps(safe), flush=True)
+        except Exception as exc:
+            print("VOUCHER_FLIGHT_SMOKE exception="+type(exc).__name__, flush=True)
+    asyncio.create_task(run())
+
 @app.get("/studio/admin", response_class=HTMLResponse, include_in_schema=False)
 def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     if session_valid(request, "admin"):
