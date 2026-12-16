@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "note": "Historical voucher and supplier hotel names; city labels normalized. Star classifications, current availability, prices, room occupancy, meals and booking status are not verified.",
+  "destinations": {
+    "Thailand": {
+      "Pattaya": [
+        "Pattaya Loft",
+        "FX Hotel Pattaya",
+        "Centara Pattaya",
+        "Crystal Palace Pattaya",
+        "Grand Bella Pattaya",
+        "The Beverly Pattaya",
+        "Discovery Beach Hotel",
+        "InterContinental Pattaya Resort",
+        "Grande Centre Point Pattaya"
+      ],
+      "Bangkok": [
+        "Diamond City Hotel",
+        "Grand Mercure Bangkok Atrium",
+        "Citrus Sukhumvit 11 Bangkok",
+        "Seasons Siam Bangkok",
+        "Ambassador Hotel Bangkok",
+        "Bangkok Palace",
+        "Indra Regent Hotel Bangkok",
+        "Amari Bangkok",
+        "The Berkeley Pratunam",
+        "Ramada D’MA Bangkok",
+        "Millennium Hilton Bangkok",
+        "Bangkok River Loka Hotel",
+        "Solitaire Bangkok Sukhumvit 11",
+        "Baiyoke Sky Hotel Bangkok",
+        "Avani Sukhumvit Bangkok"
+      ],
+      "Krabi": [
+        "Villa Cha Cha Krabi Beachfront",
+        "Krabi Tipa Resort",
+        "Holiday Inn Express Krabi Ao Nang",
+        "Centara Anda Dhevi Resort & Spa",
+        "Deevana Krabi Resort",
+        "Avani Ao Nang Cliff Krabi Resort",
+        "Phu Beach Hotel",
+        "Peace Laguna Resort & Spa"
+      ],
+      "Phuket": [
+        "Ashlee Plaza Phuket Patong",
+        "Elite Suites Patong",
+        "The Royal Paradise Hotel & Spa",
+        "Thavorn Palm Beach Resort",
+        "M Social Phuket",
+        "Radisson RED Phuket Patong",
+        "Patong Resort",
+        "Deevana Plaza Phuket Patong",
+        "Amari Phuket",
+        "Fisherman Harbour Urban Resort",
+        "Sunset Beach Resort Phuket",
+        "Avista Hideaway Phuket Patong"
+      ],
+      "Khao Lak": [
+        "JW Marriott Khao Lak Resort & Spa"
+      ],
+      "Koh Samui": [
+        "The Sarann Koh Samui"
+      ],
+      "Chiang Rai": [
+        "Nai Ya Hotel Chiang Rai",
+        "The Grand Vista Hotel Chiang Rai"
+      ]
+    },
+    "Vietnam": {
+      "Hanoi": [
+        "Fraser Suites Hanoi",
+        "Dolce by Wyndham Hanoi Golden Lake",
+        "Diamond West Lake Suites",
+        "Bonne Nuit Hotel"
+      ],
+      "Da Nang": [
+        "Da Nang Marriott Resort & Spa",
+        "Muong Thanh Grand Da Nang",
+        "Yarra Ocean Suites Da Nang",
+        "Gold Plaza Hotel Da Nang"
+      ],
+      "Phu Quoc": [
+        "Melia Vinpearl Resort Phu Quoc",
+        "Seashells Hotel & Spa",
+        "Night Sea Hotel"
+      ],
+      "Sapa": [
+        "KK Sapa Hotel"
+      ]
+    },
+    "Bali": {
+      "Kuta": [
+        "Sheraton Bali Kuta Resort"
+      ],
+      "Ubud": [
+        "The Sankara Suites & Villas"
+      ],
+      "Seminyak": [
+        "W Bali – Seminyak",
+        "The Light Exclusive Villas"
+      ],
+      "Nusa Dua": [
+        "Holiday Inn Resort Bali Nusa Dua"
+      ]
+    },
+    "Hong Kong": {
+      "Hong Kong": [
+        "Regal Hotel Kowloon",
+        "Harbour Plaza 8 Degrees",
+        "Disney Explorers Lodge"
+      ]
+    },
+    "Macau": {
+      "Macau": [
+        "Crowne Plaza Macau",
+        "The Venetian Macau"
+      ]
+    },
+    "Sri Lanka": {
+      "Sigiriya": [
+        "Aliya Resort & Spa",
+        "Amaya Lake"
+      ],
+      "Kandy": [
+        "Amaya Hills"
+      ],
+      "Nuwara Eliya": [
+        "Araliya Green Hills",
+        "Araliya Red"
+      ],
+      "Ella": [
+        "Oak Ray Ella Gap"
+      ],
+      "Bentota": [
+        "Santara Seasand Resort"
+      ]
+    },
+    "Dubai": {
+      "Dubai": [
+        "Wescott Hotel"
+      ]
+    },
+    "Baku": {
+      "Baku": [
+        "Atlas Hotel Baku",
+        "Qafqaz City Hotel",
+        "Diamond Hotel",
+        "Sapphire Inn Hotel"
+      ]
+    }
+  }
+}
