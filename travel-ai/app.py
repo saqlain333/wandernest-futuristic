@@ -141,55 +141,6 @@ async def studio_flight_lookup(request: Request, credentials: HTTPBasicCredentia
         return JSONResponse({"error":"Invalid flight lookup."}, 400, headers=headers)
 
 
-
-# Opt-in, time-limited production smoke test. No new public endpoints or guest data.
-@app.on_event("startup")
-async def flight_smoke_startup():
-    # Only enabled for an explicitly requested diagnostic window.
-    import time, asyncio, httpx
-    from datetime import datetime, timezone
-    until = os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL", "")
-    if not until.isdigit() or not (0 < int(until) - time.time() <= 900):
-        return
-    if not os.getenv("TAVILY_API_KEY", "").strip():
-        print("VOUCHER_FLIGHT_SMOKE missing_provider_key", flush=True)
-        return
-    async def run():
-        try:
-            day = datetime.now(timezone.utc).date().isoformat()
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
-                                         base_url="https://smoke.invalid",
-                                         auth=(os.getenv("VOUCHER_STUDIO_USER","staff"),
-                                               os.getenv("VOUCHER_STUDIO_PASSWORD",""))) as client:
-                result = await client.post("/studio/flight-lookup", headers={"Origin":"https://smoke.invalid"},
-                                           json={"number":"AI2356","date":day,"role":"Arrival","airport":"DEL"})
-            if result.status_code != 200:
-                # Read only the documented account quota fields for diagnosis; never log credentials.
-                if "quota or account plan" in str(result.json().get("error","")):
-                    async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
-                        info = await client.get("https://api.tavily.com/usage",headers={"Authorization":"Bearer "+os.getenv("TAVILY_API_KEY","")})
-                    if info.status_code==200:
-                        payload=info.json()
-                        for group,fields in (("account",("current_plan","plan_usage","plan_limit","paygo_usage","paygo_limit")),("key",("usage","limit"))):
-                            obj=payload.get(group,{})
-                            if isinstance(obj,dict):
-                                report={}
-                                for f in fields:
-                                    v=obj.get(f)
-                                    if f=="current_plan":
-                                        report[f]=v if isinstance(v,str) and re.fullmatch(r"[A-Za-z _-]{1,30}",v) else "[unknown]"
-                                    else:
-                                        report[f]=v if type(v) in (int,float) or v is None else "[non-numeric]"
-                                print("VOUCHER_FLIGHT_QUOTA "+group+"="+json.dumps(report),flush=True)
-                print("VOUCHER_FLIGHT_SMOKE status="+str(result.status_code)+" message="+str(result.json().get("error",""))[:160], flush=True)
-                return
-            options = result.json().get("options", [])
-            safe = [{k:item.get(k) for k in ("number","date","airport","time","source")} for item in options]
-            print("VOUCHER_FLIGHT_SMOKE status=200 options="+json.dumps(safe), flush=True)
-        except Exception as exc:
-            print("VOUCHER_FLIGHT_SMOKE exception="+type(exc).__name__, flush=True)
-    asyncio.create_task(run())
-
 @app.get("/studio/admin", response_class=HTMLResponse, include_in_schema=False)
 def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     if session_valid(request, "admin"):

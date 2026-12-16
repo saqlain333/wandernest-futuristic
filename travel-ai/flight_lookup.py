@@ -417,11 +417,7 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             usage.raise_for_status()
             if not free_allowance(usage.json()):
                 raise FlightLookupError(503,"Free search quota or account plan could not be confirmed. No search charged; use ticket details.")
-            parameters={"query":query,"search_depth":"basic","auto_parameters":False,"topic":"general","max_results":8,"include_raw_content":"markdown","include_answer":False,"include_domains":["flightstats.com","trip.com"],"include_usage":True}
-            # Recency filter for today's / nearby dates; do not suppress historical travel searches.
-            if abs((requested-date.today()).days)<=7:
-                parameters["time_range"]="month"
-            response=await client.post(TAVILY_URL+"/search",headers=headers,json=parameters)
+            response=await client.post(TAVILY_URL+"/search",headers=headers,json={"query":query,"search_depth":"basic","auto_parameters":False,"topic":"general","max_results":8,"include_raw_content":"markdown","include_answer":False,"include_domains":["flightstats.com","trip.com"],"include_usage":True})
             if response.status_code in (401,402,403,429,432,433):
                 raise FlightLookupError(503,"Free web search unavailable or quota exhausted. Enter ticket timing.")
             response.raise_for_status()
@@ -438,21 +434,6 @@ async def lookup_tavily_flight(number, day, role, airport=""):
                         extracted=await client.post(TAVILY_URL+"/extract",headers=headers,json={"urls":links,"extract_depth":"basic","format":"markdown","include_usage":True})
                         extracted.raise_for_status()
                         results=tavily_matches(extracted.json(),number,day,role,airport)
-                        if not results and os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL","").isdigit() and number=="AI2356":
-                            import time
-                            if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:
-                                for item in extracted.json().get("results",[])[:2]:
-                                    if isinstance(item,dict) and safe_url(item.get("url")):
-                                        # Only public label/date/time lines, never raw page or credentials.
-                                        pp=urlsplit(item["url"])
-                                        sample=[l for l in clean_lines(item.get("raw_content"))[:100] if re.fullmatch(r"[A-Z]{3}|\d{1,2}[- ][A-Za-z]{3}[- ]\d{4}|\d{1,2}:\d{2}(?:\s+[A-Z0-9+:-]+)?|Flight (?:Arrival|Departure) Times|Scheduled|Actual|Estimated|AI ?2356",l,re.I)]
-                                        print("VOUCHER_FLIGHT_EXTRACT "+pp.path+" "+str(sample[:28]),flush=True)
-            if not results and os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL","").isdigit() and number=="AI2356":
-                import time
-                if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:
-                    for item in payload.get("results",[])[:8]:
-                        if isinstance(item,dict) and safe_url(item.get("url")):
-                            p=urlsplit(item["url"]); print("VOUCHER_FLIGHT_SOURCE "+str(p.hostname)+p.path[:160]+" lines="+str(len(clean_lines(item.get("raw_content") or item.get("content")))),flush=True)
     except FlightLookupError:
         raise
     except (httpx.HTTPError,ValueError,TypeError):
