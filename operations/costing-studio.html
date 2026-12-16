@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Costing Studio | WanderNest CRM</title>
+<style>
+:root{color-scheme:dark;--bg:#081f25;--panel:#14353b;--line:#52747880;--muted:#a7c2c0;--gold:#e9d4ad;--white:#f4f8f6;--green:#a9e0c5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 90% 0,#28565a,var(--bg) 60%);color:var(--white);font:15px/1.5 system-ui,sans-serif;min-height:100vh}button,input,select{font:inherit}a{color:inherit}h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,4vw,38px);letter-spacing:-.045em;font-weight:600}h2{font-size:20px;font-weight:600}h3{font-size:15px}small,.muted{color:var(--muted)}header{max-width:1450px;margin:auto;padding:22px 26px 12px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.brand{display:flex;align-items:center;gap:12px}.monogram{display:grid;place-items:center;border:1px solid var(--gold);border-radius:15px;width:46px;height:46px;color:var(--gold);font-size:25px;font-weight:700}.brand small{display:block;font-size:12px;letter-spacing:.08em;color:var(--gold)}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,.button{border:1px solid var(--line);background:#ffffff09;color:var(--white);padding:9px 14px;border-radius:10px;cursor:pointer;text-decoration:none;min-height:42px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13px}button:hover,.button:hover{background:#ffffff1c;border-color:var(--gold)}button.primary{background:var(--gold);color:#142e30;border-color:var(--gold)}button.primary:hover{background:#fff1d0}button:disabled{opacity:.45;cursor:not-allowed}button.danger{color:#f6c2b6}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+main{max-width:1450px;margin:auto;padding:12px 26px 50px}.tabs{display:flex;gap:8px;margin:7px 0 16px;flex-wrap:wrap}.tabs button[aria-selected=true]{border-color:var(--gold);color:var(--gold);background:#e9d4ad16}.panel{background:linear-gradient(135deg,#ffffff0b,#ffffff03);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 10px 28px #03181b35;margin-bottom:16px}.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}.summary{position:sticky;top:12px}.fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.fields label,.item label,.rate-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);min-width:0}input,select{width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:#102c33;color:var(--white);padding:10px;min-height:42px;outline:none}input::placeholder{color:#8ba9a8}input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--gold)}.summary-row{display:flex;justify-content:space-between;align-items:start;gap:8px;margin:13px 0;font-size:14px}.total{border-top:1px solid var(--line);padding:15px 0 10px}.amount{font-size:clamp(22px,3vw,30px);font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--gold);overflow-wrap:anywhere}.green{color:var(--green)}.error{color:#ffd2bd;font-size:13px;white-space:pre-line}.notice{color:var(--muted);font-size:13px;line-height:1.5}.item{border:1px solid var(--line);border-radius:14px;background:#0b272d90;padding:14px;margin:12px 0}.item-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.item-head strong{color:var(--gold);font-variant-numeric:tabular-nums}.item-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.item-grid .wide{grid-column:span 2}.item-foot{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap}.item-foot label{flex-direction:row;align-items:center;gap:7px}.empty{color:var(--muted);padding:30px 12px;text-align:center;border:1px dashed var(--line);border-radius:12px}.rate-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.table-wrap{overflow:auto;margin-top:14px}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th,td{padding:11px 9px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:500}td{max-width:250px;overflow-wrap:anywhere}td.wrap{white-space:normal}#status{min-height:22px;color:var(--gold);font-size:13px;margin:6px 0}.fx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fx-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.callout{border:1px solid #e9d4ad55;background:#e9d4ad0a;padding:10px 13px;border-radius:12px;color:#ecdab6;font-size:13px;margin:10px 0}.hidden,[hidden]{display:none!important}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.stats>div{border:1px solid var(--line);border-radius:12px;padding:14px;background:#102c33}.stats strong{display:block;font-size:20px;color:var(--gold)}@media(max-width:1040px){.layout{grid-template-columns:1fr}.summary{position:static}}@media(max-width:650px){header,main{padding-left:12px;padding-right:12px}.panel{padding:14px}.fields,.item-grid,.rate-form,.fx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.item-grid .wide{grid-column:span 2}.stats{grid-template-columns:1fr 1fr}.actions{gap:6px}header .actions{width:100%}button,.button{min-height:44px}.tabs button{flex:1}input,select{font-size:16px}.summary{margin-top:0}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+@media print{body{background:white;color:#183b43;font-size:12px}header,nav,.no-print,#rates-panel,#drafts-panel,#status,#workspace-note{display:none!important}main{max-width:none;padding:0}.layout{display:block}.panel,.item{border:1px solid #ccc;box-shadow:none;background:white;color:#183b43;break-inside:avoid}.muted,small,label,.fields label,.item label,.fx-grid label{color:#35565b}input,select{background:white;color:#183b43;border:0;padding:0;min-height:20px;font-size:12px}.summary{position:static}.amount,.item-head strong,.green{color:#183b43}.error{color:#843522}button,.button{display:none!important}@page{size:A4;margin:12mm}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><span class="monogram" aria-hidden="true">W</span><div><small>WANDERNEST CRM</small><h1>Costing Studio</h1></div></div>
+ <div class="actions"><a href="/studio/admin" class="button">Admin panel</a><a href="/studio" class="button">Voucher Studio</a><form method="post" action="/studio/logout"><button type="submit">Logout</button></form></div>
+</header>
+<main>
+ <p class="callout" id="workspace-note">Private workspace · Drafts and rates stay in this tab until you download your workspace file. Open that file to resume later. No shared cloud records yet.</p>
+ <div class="actions no-print"><button id="open-file">Open workspace file</button><button class="primary" id="download-file">Download workspace</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+ <p id="status" role="status" aria-live="polite"></p>
+ <nav class="tabs" aria-label="CRM sections"><button type="button" data-tab="cost" aria-selected="true">Costing</button><button type="button" data-tab="rates" aria-selected="false">Rate library</button><button type="button" data-tab="drafts" aria-selected="false">Booking drafts</button></nav>
+ <section id="cost-panel">
+  <div class="layout">
+   <div>
+    <section class="panel">
+     <div class="panel-heading"><h2>Enquiry details</h2><div class="actions no-print"><button id="new-draft">New costing</button><button id="save-draft">Save draft in tab</button></div></div>
+     <div class="fields" id="details">
+      <label>Reference<input data-field="reference" placeholder="Auto-generated when saved" maxlength="80"></label>
+      <label>Agent / company<input data-field="agent" placeholder="Agent name" maxlength="200"></label>
+      <label>Destination<input data-field="destination" placeholder="Thailand" maxlength="80"></label>
+      <label>Booking status<select data-field="status" id="booking-status"></select></label>
+      <label>Arrival<input type="date" data-field="arrival"></label>
+      <label>Departure<input type="date" data-field="departure"></label>
+      <label>Adults<input type="number" min="0" step="1" data-field="adults"></label>
+      <label>Children<input type="number" min="0" step="1" data-field="children"></label>
+      <label>Infants<input type="number" min="0" step="1" data-field="infants"></label>
+      <label>Costing currency<select data-field="base" id="base-currency"></select></label>
+      <label>Markup type<select data-field="markupType"><option>Percent</option><option>Fixed booking</option><option>Fixed traveller</option></select></label>
+      <label>Markup amount<input type="number" min="0" step="any" data-field="markup"></label>
+     </div>
+     <div id="exchange" hidden><p class="notice" style="margin:14px 0 8px">Manual exchange rates · enter how much 1 unit of each source currency equals in the costing currency.</p><div id="fx" class="fx-grid"></div></div>
+    </section>
+    <section class="panel">
+     <div class="panel-heading"><h2>Cost items</h2><div class="actions no-print"><button data-add="Hotel">+ Hotel</button><button data-add="Activity">+ Activity</button><button data-add="Transfer">+ Transfer</button><button data-add="Meal">+ Meal</button><button data-add="Other">+ Other</button></div></div>
+     <div class="actions no-print" style="margin-bottom:8px"><select id="rate-picker" aria-label="Choose a saved rate" style="flex:1"><option value="">Choose a saved rate</option></select><button id="use-rate">Add rate</button></div>
+     <div id="items"></div>
+    </section>
+   </div>
+   <aside class="panel summary">
+    <h2>Cost summary</h2>
+    <p class="notice">Rates in selected costing currency.</p>
+    <div id="category-summary"></div>
+    <div class="summary-row"><span>Supplier total</span><strong id="subtotal">—</strong></div>
+    <div class="summary-row"><span>Markup / gross profit</span><strong class="green" id="profit">—</strong></div>
+    <div class="total"><small>Selling price</small><div class="amount" id="selling">—</div></div>
+    <div class="summary-row"><span>Average per traveller</span><strong id="per-traveller">—</strong></div>
+    <div class="summary-row"><span>Gross margin</span><strong id="margin">—</strong></div>
+    <p class="notice">Average is blended, not a quoted adult/child rate. Taxes, fees and other costs must be entered as separate items.</p>
+    <p id="errors" class="error" role="status" style="margin-top:10px"></p>
+    <button id="print" class="no-print" style="width:100%;margin-top:14px">Print internal costing / PDF</button>
+   </aside>
+  </div>
+ </section>
+ <section class="panel" id="rates-panel" hidden>
+  <div class="panel-heading"><h2>Rate library</h2><small>Manual supplier rates · no sample rates preloaded</small></div>
+  <form id="rate-form" class="rate-form">
+   <label>Service / hotel<input name="name" required maxlength="200"></label>
+   <label>Destination<input name="destination" maxlength="80"></label>
+   <label>City<input name="city" maxlength="80"></label>
+   <label>Category<select name="category" id="rate-category"></select></label>
+   <label>Rate basis<select name="basis" id="rate-basis"></select></label>
+   <label>Currency<select name="currency" id="rate-currency"></select></label>
+   <label>Unit rate<input name="rate" type="number" min="0" step="any" required></label>
+   <label>Vehicle capacity, optional<input name="capacity" type="number" min="1" step="1"></label>
+   <label>Valid from<input name="from" type="date"></label>
+   <label>Valid through<input name="to" type="date"></label>
+   <div class="actions" style="align-self:end"><button class="primary" type="submit" id="save-rate">Save rate</button><button type="button" id="cancel-rate" hidden>Cancel edit</button></div>
+  </form>
+  <p class="notice" style="margin-top:10px">Add verified supplier rates only. Date validity is checked when the rate is used in a costing.</p>
+  <div class="table-wrap"><table><thead><tr><th>Service</th><th>Location</th><th>Basis</th><th>Rate</th><th>Validity</th><th>Actions</th></tr></thead><tbody id="rate-rows"></tbody></table></div>
+ </section>
+ <section class="panel" id="drafts-panel" hidden>
+  <div class="panel-heading"><h2>Booking drafts</h2><button id="new-from-drafts">+ New costing</button></div>
+  <div class="stats" id="draft-stats"></div>
+  <p class="notice">Statuses are manual. A draft marked confirmed does not issue a voucher or make a supplier booking.</p>
+  <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Agent</th><th>Destination</th><th>Status</th><th>Selling price</th><th>Action</th></tr></thead><tbody id="draft-rows"></tbody></table></div>
+ </section>
+</main>
+<script>/* COSTING_ENGINE */</script>
+<script>
+(() => {
+  'use strict';
+  const C = Costing, $ = id => document.getElementById(id);
+  let workspace = {version:1, drafts:[], rates:[]}, draft = C.newDraft(), rateEdit = null, dirty = false;
+  const el = (tag, text, cls) => {const n=document.createElement(tag); if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+  const clone = value => structuredClone(value);
+  const fmt = (amount,currency) => amount===null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(amount/100);
+  const say = msg => {$('status').textContent=msg};
+  const changed = () => {dirty=true;};
+  const options = (select, values, selected) => {
+    select.replaceChildren(...values.map(v=>{const o=el('option',v);o.value=v;o.selected=v===selected;return o}));
+  };
+  const openTab = tab => {
+    for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===tab));
+    for(const name of ['cost','rates','drafts'])$(name+'-panel').hidden=name!==tab;
+    if(tab==='rates')renderRates();
+    if(tab==='drafts')renderDrafts();
+  };
+  function labeledInput(parent, label, key, line, list, type='text', wide=false) {
+    const wrapper=el('label',undefined,wide?'wide':'');wrapper.append(el('span',label));
+    const control=el(list?'select':'input');
+    if(list)options(control,list,line[key]);else {control.type=type;control.value=line[key];if(type==='number'){control.min='0';control.step=['rate'].includes(key)?'any':'1';}if(type==='text')control.maxLength=200;}
+    control.dataset.key=key;wrapper.append(control);parent.append(wrapper);return control;
+  }
+  function renderItems() {
+    const box=$('items');box.replaceChildren();
+    if(!draft.lines.length){box.append(el('p','Add hotels, activities, transfers or other costs to begin.','empty'));return}
+    for(const [i,line] of draft.lines.entries()){
+      const article=el('article',undefined,'item');article.dataset.index=i;
+      const top=el('div',undefined,'item-head');top.append(el('h3',line.category+' · '+(i+1)),el('strong','—'));article.append(top);
+      const grid=el('div',undefined,'item-grid');article.append(grid);
+      labeledInput(grid,'Description','name',line,null,'text',true);
+      labeledInput(grid,'City','city',line);
+      labeledInput(grid,'Service date','date',line,null,'date');
+      labeledInput(grid,'Rate basis','basis',line,C.bases);
+      labeledInput(grid,'Currency','currency',line,C.currencies);
+      labeledInput(grid,'Unit rate','rate',line,null,'number');
+      let quantityLabel=line.basis==='Per room/night'?'Rooms':line.basis==='Per vehicle'?'Trips / days':'Quantity / repetitions';
+      labeledInput(grid,quantityLabel,'qty',line,null,'number');
+      if(line.basis==='Per room/night')labeledInput(grid,'Nights','units',line,null,'number');
+      if(line.basis==='Per vehicle'){labeledInput(grid,'Seats per vehicle (optional)','capacity',line,null,'number');if(line.capacity==='')labeledInput(grid,'Vehicles (manual)','units',line,null,'number');}
+      const foot=el('div',undefined,'item-foot');
+      const included=el('label');const check=el('input');check.type='checkbox';check.checked=line.included;check.dataset.key='included';included.append(check,el('span','Included elsewhere — no extra cost'));foot.append(included);
+      const remove=el('button','Remove','danger no-print');remove.type='button';remove.dataset.remove=i;foot.append(remove);article.append(foot);
+      if(line.rateId)article.append(el('p','Saved rate snapshot'+(line.validFrom||line.validTo?' · '+(line.validFrom||'Any start')+' to '+(line.validTo||'Any end'):''),'notice'));
+      box.append(article);
+    }
+  }
+  function renderFx() {
+    const used=[...new Set(draft.lines.filter(x=>!x.included&&x.currency!==draft.base).map(x=>x.currency))];
+    $('exchange').hidden=!used.length;$('fx').replaceChildren();
+    for(const cur of used){const l=el('label',cur+' → '+draft.base),i=el('input');i.type='number';i.min='0.00000001';i.step='any';i.placeholder='Enter rate';i.value=draft.fx[cur]??'';i.dataset.currency=cur;l.append(i);$('fx').append(l);}
+  }
+  function calculate() {
+    const result=C.calculate(draft);const complete=!result.errors.length;
+    const amounts={};for(const [i,line] of draft.lines.entries()){
+      const row=result.rows[i],node=$('items').children[i];
+      if(node?.classList.contains('item')){const amount=node.querySelector('.item-head strong');amount.textContent=row.included?'Included':row.amount===null?'—':fmt(row.amount,draft.base)+' · '+row.quantity+' units';}
+      if(row.amount!==null)amounts[line.category]=(amounts[line.category]||0)+row.amount;
+    }
+    $('category-summary').replaceChildren(...C.categories.filter(c=>c in amounts).map(cat=>{const r=el('div',undefined,'summary-row');r.append(el('span',cat),el('span',fmt(amounts[cat],draft.base)));return r;}));
+    $('subtotal').textContent=complete?fmt(result.subtotal,draft.base):'Incomplete';
+    $('profit').textContent=complete?fmt(result.markup,draft.base):'—';
+    $('selling').textContent=complete?fmt(result.selling,draft.base):'—';
+    $('per-traveller').textContent=complete?fmt(result.perTraveller,draft.base):'—';
+    $('margin').textContent=complete?result.margin.toFixed(1)+'%':'—';
+    $('errors').textContent=result.errors.join('\n');$('print').disabled=!complete;
+    return result;
+  }
+  function ratePicker() {
+    const picker=$('rate-picker');picker.replaceChildren(new Option('Choose a saved rate',''));
+    for(const rate of workspace.rates){if(draft.destination&&rate.destination&&rate.destination.toLowerCase()!==draft.destination.trim().toLowerCase())continue;
+      const o=new Option(rate.name+' · '+rate.currency+' '+rate.rate+' · '+rate.basis,rate.id);if(!C.validRate(rate,draft.arrival))o.text+=' · check service date';picker.append(o)}
+  }
+  function renderDraft() {
+    for(const field of $('details').querySelectorAll('[data-field]'))field.value=draft[field.dataset.field];
+    renderItems();renderFx();ratePicker();calculate();
+  }
+  function saveDraft() {
+    if(!draft.reference.trim())draft.reference='WN-'+draft.id.slice(0,8).toUpperCase();
+    draft.updated=new Date().toISOString();
+    const row=C.cleanDraft(draft),i=workspace.drafts.findIndex(x=>x.id===row.id);if(i<0)workspace.drafts.push(row);else workspace.drafts[i]=row;
+    $('details').querySelector('[data-field=reference]').value=draft.reference;changed();say('Draft saved in this tab. Download your workspace to keep it.');return row;
+  }
+  function newDraft() {
+    if((draft.lines.length||draft.agent||draft.reference)&&!confirm('Start a new costing? Save your current draft first if you want to keep changes.'))return;
+    draft=C.newDraft();openTab('cost');renderDraft();say('New costing ready.');
+  }
+  function renderRates() {
+    const tbody=$('rate-rows');tbody.replaceChildren();
+    if(!workspace.rates.length){const tr=el('tr'),td=el('td','No rates saved yet.');td.colSpan=6;tr.append(td);tbody.append(tr);}
+    for(const r of workspace.rates){const tr=el('tr');for(const v of [r.name,[r.destination,r.city].filter(Boolean).join(' / '),r.basis,fmt(Math.round(r.rate*100),r.currency),(r.from||'—')+' to '+(r.to||'—')])tr.append(el('td',v,'wrap'));
+      const cell=el('td');for(const action of ['Edit','Remove']){const b=el('button',action,action==='Remove'?'danger':'');b.type='button';b.dataset.action=action;b.dataset.id=r.id;cell.append(b,' ')}tr.append(cell);tbody.append(tr);}
+    ratePicker();
+  }
+  function renderDrafts() {
+    const stats=$('draft-stats');stats.replaceChildren();for(const [label,n] of [['Saved drafts',workspace.drafts.length],['Quotation sent',workspace.drafts.filter(d=>d.status==='Quotation sent').length],['Confirmed',workspace.drafts.filter(d=>d.status==='Confirmed').length]]){const card=el('div');card.append(el('small',label),el('strong',String(n)));stats.append(card);}
+    const tbody=$('draft-rows');tbody.replaceChildren();
+    if(!workspace.drafts.length){const tr=el('tr'),td=el('td','No saved drafts yet.');td.colSpan=6;tr.append(td);tbody.append(tr);}
+    for(const d of workspace.drafts){const tr=el('tr'),r=C.calculate(d);for(const v of [d.reference,d.agent,d.destination,d.status,r.errors.length?'Incomplete':fmt(r.selling,d.base)])tr.append(el('td',v,'wrap'));const cell=el('td'),b=el('button','Open');b.dataset.id=d.id;cell.append(b);tr.append(cell);tbody.append(tr);}
+  }
+  function resetRateForm(){rateEdit=null;$('rate-form').reset();$('save-rate').textContent='Save rate';$('cancel-rate').hidden=true;}
+  options($('booking-status'),C.statuses,draft.status);options($('base-currency'),C.currencies,draft.base);
+  options($('rate-category'),C.categories,'Hotel');options($('rate-basis'),C.bases,'Fixed');options($('rate-currency'),C.currencies,'THB');
+  document.querySelector('.tabs').addEventListener('click',e=>{const tab=e.target.closest('[data-tab]')?.dataset.tab;if(tab)openTab(tab)});
+  $('details').addEventListener('input',e=>{const k=e.target.dataset.field;if(!k)return;draft[k]=e.target.value;changed();if(k==='base'){draft.fx={};renderFx();say('Costing currency changed. Re-enter currency conversion rates.');}if(k==='destination'||k==='arrival')ratePicker();calculate();});
+  $('fx').addEventListener('input',e=>{if(e.target.dataset.currency){draft.fx[e.target.dataset.currency]=e.target.value;changed();calculate();}});
+  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const item=C.newLine();item.category=b.dataset.add;item.currency=draft.base;item.basis={Hotel:'Per room/night',Activity:'Per traveller',Transfer:'Per vehicle',Meal:'Per traveller',Other:'Fixed'}[item.category];item.date=draft.arrival;draft.lines.push(item);changed();renderItems();renderFx();calculate();});
+  $('items').addEventListener('input',e=>{
+    const i=Number(e.target.closest('[data-index]')?.dataset.index),line=draft.lines[i],key=e.target.dataset.key;
+    if(!line||!key)return;line[key]=key==='included'?e.target.checked:e.target.value;changed();
+    if(['basis','included','currency','capacity'].includes(key)){if(key==='basis'){renderItems();}else if(key==='capacity'){const card=e.target.closest('article');const manual=card.querySelector('[data-key=units]');if((line.capacity==='')!==!!manual){renderItems();const field=$('items').children[i].querySelector('[data-key=capacity]');field.focus();}}renderFx();}
+    calculate();
+  });
+  $('items').addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(b){draft.lines.splice(Number(b.dataset.remove),1);changed();renderItems();renderFx();calculate();}});
+  $('use-rate').onclick=()=>{const r=workspace.rates.find(x=>x.id===$('rate-picker').value);if(!r){say('Select an available rate first.');return}
+    const l={...C.newLine(),category:r.category,name:r.name,city:r.city,basis:r.basis,currency:r.currency,rate:r.rate,capacity:r.capacity,rateId:r.id,validFrom:r.from,validTo:r.to,date:draft.arrival};draft.lines.push(l);changed();renderItems();renderFx();calculate();say('Rate added as a snapshot.');};
+  $('rate-form').onsubmit=e=>{e.preventDefault();try{const values=Object.fromEntries(new FormData(e.target));if(values.from&&values.to&&values.from>values.to)throw Error('Validity end must follow start.');const r=C.cleanRate({...values,id:rateEdit||C.id()});const i=workspace.rates.findIndex(v=>v.id===r.id);if(i<0)workspace.rates.push(r);else workspace.rates[i]=r;changed();resetRateForm();renderRates();say('Rate saved in this tab. Download the workspace to keep it.');}catch(err){say(err.message)}};
+  $('cancel-rate').onclick=resetRateForm;
+  $('rate-rows').onclick=e=>{const b=e.target.closest('[data-action]');if(!b)return;const r=workspace.rates.find(x=>x.id===b.dataset.id);if(!r)return;if(b.dataset.action==='Edit'){rateEdit=r.id;for(const field of $('rate-form').elements)if(field.name)field.value=r[field.name]??'';$('save-rate').textContent='Update rate';$('cancel-rate').hidden=false;$('rate-form').scrollIntoView({block:'start'});}else if(confirm('Remove this saved rate? Existing draft snapshots will not change.')){workspace.rates=workspace.rates.filter(x=>x.id!==r.id);changed();resetRateForm();renderRates();say('Rate removed from this tab.');}};
+  $('draft-rows').onclick=e=>{const b=e.target.closest('[data-id]');if(!b)return;const d=workspace.drafts.find(x=>x.id===b.dataset.id);if((draft.lines.length||draft.agent)&&JSON.stringify(C.cleanDraft(draft))!==JSON.stringify(d)&&!confirm('Open this saved draft? Unsaved current changes will be replaced.'))return;draft=clone(d);openTab('cost');renderDraft();say('Draft opened.');};
+  $('save-draft').onclick=saveDraft;$('new-draft').onclick=newDraft;$('new-from-drafts').onclick=newDraft;
+  $('print').onclick=()=>{if(!calculate().errors.length)window.print()};
+  $('download-file').onclick=()=>{if(draft.lines.length||draft.reference||draft.agent||draft.destination)saveDraft();const url=URL.createObjectURL(new Blob([JSON.stringify(workspace,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='WanderNest-costing-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;say('Private workspace downloaded. Keep the file secure and reopen it when needed.');};
+  $('open-file').onclick=()=>$('file').click();
+  $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>2e6)throw Error('File is too large.');const next=C.readWorkspace(JSON.parse(await file.text()));if((dirty||workspace.drafts.length||workspace.rates.length)&&!confirm('Replace the current workspace? Download your current file first if needed.'))return;workspace=next;draft=workspace.drafts.length?clone(workspace.drafts.at(-1)):C.newDraft();dirty=false;resetRateForm();openTab('cost');renderDraft();say('Workspace loaded: '+workspace.drafts.length+' drafts and '+workspace.rates.length+' saved rates.');}catch(err){say('Could not open workspace: '+err.message)}finally{e.target.value='';}};
+  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+  renderDraft();
+})();
+</script>
+</body>
+</html>
