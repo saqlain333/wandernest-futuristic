@@ -1,7 +1,7 @@
 """Date-specific staff flight schedule lookup. No guest data leaves the studio."""
 import os
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin, parse_qs, urlencode
 from datetime import date, datetime, timezone, timedelta
 from collections import deque
 from threading import Lock
@@ -338,6 +338,41 @@ def tavily_matches(payload, number, day, role, airport=""):
     return list(out.values())
 
 
+def dated_tracker_links(payload,number,day,role):
+    """Find official dated links in a matching public FlightStats tracker result."""
+    requested=date.fromisoformat(day)
+    days=[requested] if role=="Departure" else [requested,requested-timedelta(days=1)]
+    choices={}
+    for item in payload.get("results",[])[:8]:
+        if not isinstance(item,dict):
+            continue
+        url=safe_url(item.get("url"))
+        if not url:
+            continue
+        p=urlsplit(url)
+        m=re.fullmatch(r"/v2/flight-tracker/([A-Z0-9]{2,3})/(\d{1,4}[A-Z]?)/?",p.path,re.I)
+        if p.hostname not in ("flightstats.com","www.flightstats.com") or not m or (m[1]+m[2]).upper()!=number:
+            continue
+        raw=str(item.get("raw_content") or item.get("content") or "")[:120000]
+        for link in re.findall(r"\]\(([^\s)]+)\)",raw):
+            candidate=safe_url(urljoin(url,link.replace("&amp;","&")))
+            if not candidate:
+                continue
+            parts=urlsplit(candidate);q=parse_qs(parts.query)
+            if parts.hostname not in ("flightstats.com","www.flightstats.com") or parts.path.rstrip("/")!=p.path.rstrip("/"):
+                continue
+            for d in days:
+                if all(q.get(k)==[str(v)] for k,v in (("year",d.year),("month",d.month),("date",d.day))):
+                    # Build a canonical URL using only known date parameters and an optional numeric flight ID.
+                    params={"year":d.year,"month":d.month,"date":d.day}
+                    if re.fullmatch(r"\d{1,20}",q.get("flightId",[""])[0]):
+                        params["flightId"]=q["flightId"][0]
+                    choices[d]="https://www.flightstats.com"+p.path.rstrip("/")+"?"+urlencode(params)
+        for d in days:
+            choices.setdefault(d,"https://www.flightstats.com"+p.path.rstrip("/")+"?"+urlencode({"year":d.year,"month":d.month,"date":d.day}))
+    return [choices[d] for d in days if d in choices][:2]
+
+
 def free_allowance(payload):
     """Verify account plan and PAYG limit from the provider, before ANY search."""
     if not isinstance(payload,dict) or not isinstance(payload.get("account"),dict) or not isinstance(payload.get("key"),dict):
@@ -388,6 +423,26 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             response.raise_for_status()
             payload=response.json()
             results=tavily_matches(payload,number,day,role,airport)
+            # One bounded Basic Extract only when search returned a matching tracker
+            # but no exact-date sector. Never accept adjacent-day times.
+            if not results:
+                links=dated_tracker_links(payload,number,day,role)
+                if links:
+                    quota=await client.get(TAVILY_URL+"/usage",headers=headers)
+                    quota.raise_for_status()
+                    if free_allowance(quota.json()):
+                        extracted=await client.post(TAVILY_URL+"/extract",headers=headers,json={"urls":links,"extract_depth":"basic","format":"markdown","include_usage":True})
+                        extracted.raise_for_status()
+                        results=tavily_matches(extracted.json(),number,day,role,airport)
+                        if not results and os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL","").isdigit() and number=="AI2356":
+                            import time
+                            if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:
+                                for item in extracted.json().get("results",[])[:2]:
+                                    if isinstance(item,dict) and safe_url(item.get("url")):
+                                        # Only public label/date/time lines, never raw page or credentials.
+                                        pp=urlsplit(item["url"])
+                                        sample=[l for l in clean_lines(item.get("raw_content"))[:100] if re.fullmatch(r"[A-Z]{3}|\d{1,2}[- ][A-Za-z]{3}[- ]\d{4}|\d{1,2}:\d{2}(?:\s+[A-Z0-9+:-]+)?|Flight (?:Arrival|Departure) Times|Scheduled|Actual|Estimated|AI ?2356",l,re.I)]
+                                        print("VOUCHER_FLIGHT_EXTRACT "+pp.path+" "+str(sample[:28]),flush=True)
             if not results and os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL","").isdigit() and number=="AI2356":
                 import time
                 if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:

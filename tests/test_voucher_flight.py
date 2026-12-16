@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"travel-ai"))
 from app import app
-from flight_lookup import matches, lookup_flight, FlightLookupError, tavily_matches, free_allowance
+from flight_lookup import matches, lookup_flight, FlightLookupError, tavily_matches, free_allowance, dated_tracker_links
 import flight_lookup
 
 def flight(number="6E123", date="2027-01-02", time="10:30", code="BKK", status="Scheduled"):
@@ -115,6 +115,11 @@ assert tavily_matches(search_result(flightstats_text.replace("16-Dec-2026","15-D
 bad=search_result();bad["results"].append({"url":source,"raw_content":flightstats_text.replace("18:35 IST","19:35 IST")})
 assert len(tavily_matches(bad,"AI2356","2026-12-16","Arrival"))==2
 # Current FlightStats detail layout, with explicitly dated scheduled gate times.
+tracker_link="https://www.flightstats.com/v2/flight-tracker/AI/2356"
+tracker_payload={"results":[{"url":tracker_link,"raw_content":"[15:10 BKK DEL 18:35](/v2/flight-tracker/AI/2356?date=16&flightId=1425292011&month=12&year=2026)"}]}
+links=dated_tracker_links(tracker_payload,"AI2356","2026-12-16","Arrival")
+assert len(links)==2 and "flightId=1425292011" in links[0] and "date=15" in links[1]
+assert not dated_tracker_links(tracker_payload,"AI2357","2026-12-16","Arrival")
 detail_source="https://www.flightstats.com/v2/flight-details/AI/2356"
 detail_text="""# (AI) Air India 2356 Flight Details
 Scheduled
