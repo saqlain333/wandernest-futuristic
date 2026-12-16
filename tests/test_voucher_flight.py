@@ -346,6 +346,31 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     page.wait_for_function("document.querySelector('#error').textContent.includes('AI unavailable')")
     assert page.locator("[name=itinerary]").input_value()==prose
     assert not errors,errors
+    # Full booking-message import: exact dates, hotels, self-booked status, pax, timings and mismatched services.
+    page.on("dialog",lambda dialog:dialog.accept())
+    page.locator("#booking-paste").fill("Kindly Confirm this Booking As Per below details :-\nDestination - Thailand\nHotel - Grande Centre Point Pattaya (Book by own)\nCheck in - 20 Dec 2026\nCheck out - 22 Dec 2026\n\nAvani Sukhumvit Bangkok (Book by own)\nCheck in - 22 Dec 2026\nCheck out - 25 Dec 2026\nRoom - 4\nAdult - 8\nInclusions :-\nNong Nooch Village Tour with Lunch by PVT basis\nUnder Water World by PVT basis\nCoral island Tour with Lunch by SIC basis\nSafari World & Marine Park With Lunch PVT basis\nChao Phraya Dinner Cruise by PVT basis\nBangkok Airport To Pattaya Hotel To Bangkok Hotel To Bangkok Airport Transfer by PVT basis\n\nKindly Make Day Wise itinerary As Per below details :-\nDay 1: Arrival in Bangkok – Transfer to Pattaya Upon arrival at Bangkok International Airport, meet our local representative/driver who will assist you with your transfer to Pattaya. Upon arrival, check in to your hotel and relax after your journey.\nDay 2: Coral Island Tour with Lunch & Underwater World Pattaya After breakfast, proceed for Coral Island. - 09:30 AM: Pickup from the hotel and transfer to the pier. - 03:30 PM: Return to your hotel. Later, at 04:00 PM, get ready for another exciting experience with a visit to Underwater World Pattaya. - 07:00 PM: Return transfer to the hotel.\nDay 3: Pattaya – Nong Nooch Tropical Garden – Transfer to Bangkok After breakfast, check out from your Pattaya hotel. - 10:00 AM: Pickup from the Pattaya hotel. After completing the sightseeing tour, proceed towards Bangkok. - 05:00 PM: Arrival at your Bangkok hotel.\nDay 4: Bangkok – Full Day Safari World & Marine Park with Lunch (Private Basis)\nDay 5: Bangkok – Mahanakhon SkyWalk Experience At around 11:00 AM, proceed for an exciting visit to the King Power Mahanakhon SkyWalk. - 11:00 AM: Pickup from the hotel. After spending a wonderful time at the SkyWalk, return to the hotel by approximately 02:00 PM.\nDay 6: Departure from Bangkok After breakfast, check out from the hotel. Our driver will pick you up for your transfer to Bangkok International Airport according to your flight schedule.")
+    page.locator("#booking-import").click()
+    assert page.locator('[name="destination"]').input_value()=="Thailand"
+    assert page.locator('[name="pax"]').input_value()=="8 Adults"
+    assert page.locator('[name="arrival"]').input_value()=="2026-12-20"
+    assert page.locator('[name="departure"]').input_value()=="2026-12-25"
+    assert page.locator('#hotels input').nth(0).input_value()=="Grande Centre Point Pattaya (Book by own)"
+    assert page.locator('#hotels input').nth(6).input_value()=="Avani Sukhumvit Bangkok (Book by own)"
+    assert page.locator('#hotels input').nth(3).input_value().startswith("4 room(s)")
+    assert page.locator('[name="guest"]').input_value()==""
+    assert page.locator('[name="reference"]').input_value()==""
+    assert page.locator('[name="flight0"]').input_value()==""
+    assert "Chao Phraya Dinner Cruise is listed" in page.locator("#booking-import-status").inner_text()
+    assert "Mahanakhon SkyWalk is scheduled" in page.locator("#booking-import-status").inner_text()
+    fill("guest","Sample Guest")
+    fill("reference","TEST-IMPORT")
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#voucher").is_visible()
+    assert page.locator("#voucher h4").count()==6
+    for phrase in ["09:30 AM","04:00 PM","10:00 AM","05:00 PM","11:00 AM","Book by own","8 Adults","inclusion to confirm"]:
+        assert phrase in page.locator("#voucher").inner_text(),phrase
+    assert page.pdf(format="A4").startswith(b"%PDF")
+    assert not errors,errors
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")
 
