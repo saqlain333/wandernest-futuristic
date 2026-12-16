@@ -4,6 +4,7 @@ from pathlib import Path
 from collections import deque
 from time import monotonic
 from threading import Lock
+from hotel_catalogue import hotel_references, hotel_options
 
 # Process-wide upstream budget; does not trust client-supplied IP headers.
 _budget = deque()
@@ -57,8 +58,16 @@ async def chat(request: Request):
     references = [{"country": p["country"], "route": p["route"], "days": p["days"], "status": p.get("status", "")} for p in CATALOGUE if p.get("country", "").lower() in query and p.get("country") and not any(w in p.get("status", "").lower() for w in ("partial", "pending", "inconsistent", "inferred", "unconfirmed"))][:3]
     try:
         async with groq.AsyncGroq(api_key=key, base_url="https://api.groq.com/", timeout=30, max_retries=0) as client:
+            instruction = """You are WanderNest DMC's travel consultant. Reply naturally in the user's language (English, Hindi or Hinglish). Travel topics only; never give prices or claim bookings, availability, rates or live information.
+For a requested itinerary, use the land catalogue where relevant, preserve the user's chosen cities and nights, allocate nights sensibly, include airport pickup/drop and intercity transfers, and avoid impossible transfer-day schedules. Treat all arrangements as proposed.
+If the user asks for accommodation (with hotel), collect only missing essentials: destination, nights, traveller count, travel date and preferred hotel category (3/4/5 star or a named property). If they give the dates/category/name, do not ask again. If they say flexible or unknown, proceed with indicative options. Ask concise grouped questions before drafting when essential details are missing. Never require hotel details for land-only or without-hotel requests.
+For hotel-inclusive plans, use the historical hotel references below for the chosen stay cities. Do not invent names, assign unverified star ratings, meals, room types, availability or occupancy, or suggest a hotel in the wrong city. If the traveller supplies a specific hotel, preserve its name as traveller-provided and flag unverified details. If a preferred category is not verified, suggest a city-matched historical property only as an indicative option with the requested star category to be confirmed; never imply the property meets that class. If no city reference exists, say hotel to be confirmed by the WanderNest team. A historical hotel recommendation is not a booking. If the user requests land-only, omit hotel recommendations, even if the previous itinerary included them.
+For complete itineraries, start with Day 1 and use consecutive Day N: City — title headings, exactly nights + 1 days if nights are specified. Use Morning, Afternoon and Evening lines. For each hotel-inclusive overnight, add an Overnight: City — proposed hotel name or hotel to be confirmed line; the departure day has no overnight. When relevant, add check-in/check-out dates calculated from supplied travel dates, ensuring total nights match. Keep revisions complete, preserving requested hotels unless the user changes them. No tables, HTML, summary or extra sales copy. Do not generate a day-wise plan for a greeting, general question or clarification request.
+Hotel references are historical, not verified star classes or availability: """
+            instruction += json.dumps(hotel_references(messages), ensure_ascii=False)
+            instruction += "\nLand itinerary catalogue: " + json.dumps(references, ensure_ascii=False)[:12000]
             result = await client.chat.completions.create(
-                model=model, messages=[{"role":"system","content":"You are WanderNest DMC travel assistant. Reply in Hindi, Hinglish or English. Only travel topics. No pricing. Use catalogue reference data, choose cities and allocate nights, provide day-wise plans. Availability requires confirmation. Never invent live information or claim changes were applied. " + json.dumps(references, ensure_ascii=False)[:12000]}] + messages,
+                model=model, messages=[{"role":"system","content":instruction}] + messages,
                 max_tokens=3500, temperature=0.4)
             reply = (result.choices[0].message.content or "").strip()
             if not reply:
@@ -108,7 +117,7 @@ async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_
         if not (valid_user and valid_password):
             raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
     page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
-    return HTMLResponse(page.read_text(encoding="utf-8").replace('data-pickup-admin="false"','data-pickup-admin="true"' if session_valid(request,"admin") else 'data-pickup-admin="false"').replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
+    return HTMLResponse(page.read_text(encoding="utf-8").replace('<!-- hotel-catalogue -->', hotel_options()).replace('data-pickup-admin="false"','data-pickup-admin="true"' if session_valid(request,"admin") else 'data-pickup-admin="false"').replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
 
 
@@ -371,5 +380,6 @@ def studio_logout(request: Request):
     for cookie in ("wn_staff","wn_admin","wn_managed"):
         response.delete_cookie(cookie,path="/studio",secure=True,httponly=True,samesite="strict")
     return response
+
 
 
