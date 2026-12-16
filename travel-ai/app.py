@@ -164,6 +164,23 @@ async def flight_smoke_startup():
                 result = await client.post("/studio/flight-lookup", headers={"Origin":"https://smoke.invalid"},
                                            json={"number":"AI2356","date":day,"role":"Arrival","airport":"DEL"})
             if result.status_code != 200:
+                # Read only the documented account quota fields for diagnosis; never log credentials.
+                if "quota or account plan" in str(result.json().get("error","")):
+                    async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
+                        info = await client.get("https://api.tavily.com/usage",headers={"Authorization":"Bearer "+os.getenv("TAVILY_API_KEY","")})
+                    if info.status_code==200:
+                        payload=info.json()
+                        for group,fields in (("account",("current_plan","plan_usage","plan_limit","paygo_usage","paygo_limit")),("key",("usage","limit"))):
+                            obj=payload.get(group,{})
+                            if isinstance(obj,dict):
+                                report={}
+                                for f in fields:
+                                    v=obj.get(f)
+                                    if f=="current_plan":
+                                        report[f]=v if isinstance(v,str) and re.fullmatch(r"[A-Za-z _-]{1,30}",v) else "[unknown]"
+                                    else:
+                                        report[f]=v if type(v) in (int,float) or v is None else "[non-numeric]"
+                                print("VOUCHER_FLIGHT_QUOTA "+group+"="+json.dumps(report),flush=True)
                 print("VOUCHER_FLIGHT_SMOKE status="+str(result.status_code)+" message="+str(result.json().get("error",""))[:160], flush=True)
                 return
             options = result.json().get("options", [])
