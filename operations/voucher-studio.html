@@ -81,8 +81,6 @@ for(const role of ['Arrival','Departure']){
     const directionWarning=expected&&!expected.includes(item.airport)?' ⚠ This '+role.toLowerCase()+' airport is outside Thailand. Check whether the flight belongs in the opposite field.':'';
     fields.status.textContent=(item.schedule_only?'Published reference schedule (travel date not verified): ':'Scheduled ')+role.toLowerCase()+' '+item.airport+' '+item.time+' local, '+item.date+details+' • '+(item.source||'Flight lookup')+ ' — verify against the ticket.'+directionWarning;
     if(item.source_url){try{const url=new URL(item.source_url);if(url.protocol==='https:'&&!url.username&&!url.password){const link=document.createElement('a');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';link.style.color='inherit';link.textContent=' View source';fields.status.append(link)}}catch{}}
-
-    $('voucher').hidden=true;$('actions').hidden=true;
   }
   const normalizeFlight=value=>value.toUpperCase().replace(/[\s-]+/g,'');
   const airportInput=()=>{
@@ -424,7 +422,7 @@ $('booking-import').onclick=()=>{
  set('notes',data.warnings.filter(x=>/scheduled|inclusions|review:/.test(x)).map(x=>'To confirm: '+x).join('\n'));$('hotels').replaceChildren();
  for(const hotel of data.hotels){addHotel();const inputs=$('hotels').lastElementChild.querySelectorAll('input');const city=hotel.name.match(/\b(Pattaya|Bangkok|Phuket|Krabi|Hanoi|Bali|Dubai|Ubud|Kuta)\b/i)?.[0]||'';[hotel.name,hotel.in,hotel.out,data.room?data.room+' room(s) - category not specified':'','',city].forEach((x,i)=>inputs[i].value=x)}
  if(!data.hotels.length)addHotel();
- scheduleChanged();set('itinerary',data.itinerary);$('voucher').hidden=true;$('actions').hidden=true;
+ scheduleChanged();set('itinerary',data.itinerary);
  $('import-review').hidden=false;$('import-confirm').checked=false;
  const missing=['guest','reference','destination','pax','arrival','departure'].filter(k=>!data[k]);
  status.textContent='Booking imported. Review the extracted details.'+(missing.length?'\nMissing details: '+missing.join(', '):'')+(data.warnings.length?'\nReview required:\n• '+data.warnings.join('\n• '):'');
