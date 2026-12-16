@@ -284,6 +284,37 @@ with sync_playwright() as p:
     page.locator("#ticket-paste").fill("Arrival: 6E123 BKK 2027-01-01 15:30")
     page.locator("#ticket-import").click()
     assert page.locator("[name=flight2]").input_value()=="10:30"
+    # Multiple explicitly numbered services on the same day must generate a single day section.
+    fill("departure","2027-01-06")
+    page.locator("#hotels input").nth(2).fill("2027-01-06")
+    repeated="""Day 1. Arrival at Bangkok Airport & Transfer to Pattaya Hotel by PVT basis
+Day 1. Alcazar Show by PVT basis Pick Up Time - 06:00 PM
+Day 2. Coral Island Tour with Lunch by SIC basis Pick Up Time - 09:00 AM
+Day 3. Nong Nooch Village Tour with Lunch
+Day 4. Pattaya City Tour with Tiger Park (Medium Tiger) by PVT basis Pick Up Time - 11:00 AM
+Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pick Up Time - 03:00 AM"""
+    fill("itinerary",repeated)
+    page.locator("#smart-arrange").click()
+    assert page.locator("[name=itinerary]").input_value()==repeated
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#voucher").is_visible()
+    assert page.locator("#voucher h4").count()==5
+    day1=page.locator("#voucher h4").first.locator("xpath=following-sibling::table[1]")
+    assert day1.locator("tbody tr").count()==2
+    assert day1.locator("tbody tr").nth(1).locator("td").first.inner_text()=="06:00 PM"
+    assert "Arrival at Bangkok Airport" in day1.inner_text()
+    assert "Alcazar Show" in day1.inner_text()
+    assert page.locator("#voucher h4").last.locator("xpath=following-sibling::table[1]").locator("tbody tr td").first.inner_text()=="03:00 AM"
+    assert page.pdf(format="A4").startswith(b"%PDF")
+    fill("itinerary",repeated.replace("Day 3. Nong Nooch Village Tour with Lunch\n",""))
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert "missing Day 3" in page.locator("#error").inner_text()
+    assert not page.locator("#voucher").is_visible()
+    fill("itinerary",repeated.replace("Day 1. Alcazar","Alcazar"))
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#voucher").is_visible()
+    assert page.locator("#voucher h4").count()==5
+    assert not errors,errors
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")
 
