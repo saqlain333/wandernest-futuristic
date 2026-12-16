@@ -116,7 +116,9 @@ bad=search_result();bad["results"].append({"url":source,"raw_content":flightstat
 assert len(tavily_matches(bad,"AI2356","2026-12-16","Arrival"))==2
 free={"account":{"current_plan":"Researcher","plan_usage":10,"plan_limit":1000,"paygo_usage":0,"paygo_limit":0},"key":{"usage":10,"limit":1000}}
 assert free_allowance(free)
-for changes in ({"current_plan":"Bootstrap"},{"paygo_limit":100},{"plan_usage":1000},{"paygo_limit":None}):
+null_free=deepcopy(free);null_free["account"]["paygo_limit"]=None;assert free_allowance(null_free)
+missing=deepcopy(free);del missing["account"]["paygo_limit"];assert not free_allowance(missing)
+for changes in ({"current_plan":"Bootstrap"},{"paygo_limit":100},{"plan_usage":1000},{"plan_usage":991},{"paygo_usage":1}):
     modified=deepcopy(free);modified["account"].update(changes);assert not free_allowance(modified)
 class WebResponse:
     status_code=200

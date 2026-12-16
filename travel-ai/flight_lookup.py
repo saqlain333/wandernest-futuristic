@@ -307,8 +307,13 @@ def free_allowance(payload):
     def is_count(x): return type(x) is int and x>=0
     usage,limit=account.get("plan_usage"),account.get("plan_limit")
     key_usage,key_limit=key.get("usage"),key.get("limit")
-    return (plan in {"researcher","free"} and account.get("paygo_limit")==0 and account.get("paygo_usage")==0
-            and is_count(usage) and is_count(limit) and usage<limit<=1000
+    # Researcher accounts may return a null PAYG limit when no numeric cap is set.
+    # A Basic Search uses one included credit. Keep a 10-credit safety reserve
+    # (also covering the local three-per-minute concurrent request cap); never
+    # use an exhausted/paid plan or one reporting PAYG usage.
+    paygo=account.get("paygo_limit")
+    return (plan in {"researcher","free"} and "paygo_limit" in account and (paygo is None or (is_count(paygo) and paygo==0)) and account.get("paygo_usage")==0
+            and is_count(usage) and is_count(limit) and 10<=limit-usage and limit<=1000
             and is_count(key_usage) and (key_limit is None or (is_count(key_limit) and key_usage<key_limit)))
 
 
