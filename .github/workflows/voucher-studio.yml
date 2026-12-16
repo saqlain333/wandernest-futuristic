@@ -33,6 +33,11 @@ jobs:
           c.cookies.clear()
           assert login('admin','Admin',os.environ['VOUCHER_ADMIN_PASSWORD']).headers['location']=='/studio/admin'
           assert 'Administrator authenticated' in c.get('/studio/admin').text
+          assert 'Open Voucher Studio' in c.get('/studio/admin').text
+          assert c.get('/studio',follow_redirects=False).status_code==200
+          assert 'Generate voucher preview' in c.get('/studio').text
+          assert c.post('/studio/flight-lookup',json={},headers={'origin':'https://testserver'}).status_code==400
+          assert c.post('/studio/logout',headers={'origin':'https://testserver'},follow_redirects=False).status_code==303
           assert c.get('/studio',follow_redirects=False).status_code==303
           c.cookies.clear()
           assert c.get('/studio',auth=('staff','wrong')).status_code==401

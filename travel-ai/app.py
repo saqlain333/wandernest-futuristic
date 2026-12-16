@@ -94,18 +94,19 @@ _studio_auth = HTTPBasic(auto_error=False)
 
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
 async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
-    if await managed_session_valid(request) or session_valid(request, "staff"):
-        credentials = HTTPBasicCredentials(username=os.getenv("VOUCHER_STUDIO_USER", "staff"), password=os.getenv("VOUCHER_STUDIO_PASSWORD", ""))
-    elif credentials is None:
-        return RedirectResponse("/studio/login", status_code=303)
-    password = os.getenv("VOUCHER_STUDIO_PASSWORD", "")
-    if len(password) < 8:
-        raise HTTPException(503, "Staff access is not configured")
-    username = os.getenv("VOUCHER_STUDIO_USER", "staff")
-    valid_user = credentials is not None and secrets.compare_digest(credentials.username.encode(), username.encode())
-    valid_password = credentials is not None and secrets.compare_digest(credentials.password.encode(), password.encode())
-    if not (valid_user and valid_password):
-        raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
+    # A verified administrator may create vouchers too; staff sessions still cannot manage accounts.
+    session_allowed = session_valid(request, "admin") or session_valid(request, "staff") or await managed_session_valid(request)
+    if not session_allowed:
+        if credentials is None:
+            return RedirectResponse("/studio/login", status_code=303)
+        password = os.getenv("VOUCHER_STUDIO_PASSWORD", "")
+        if len(password) < 8:
+            raise HTTPException(503, "Staff access is not configured")
+        username = os.getenv("VOUCHER_STUDIO_USER", "staff")
+        valid_user = secrets.compare_digest(credentials.username.encode(), username.encode())
+        valid_password = secrets.compare_digest(credentials.password.encode(), password.encode())
+        if not (valid_user and valid_password):
+            raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
     page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
     return HTMLResponse(page.read_text(encoding="utf-8").replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
@@ -120,7 +121,7 @@ async def studio_flight_lookup(request: Request, credentials: HTTPBasicCredentia
     basic_valid = bool(credentials and len(staff_password)>=8 and
         secrets.compare_digest(credentials.username.encode(), os.getenv("VOUCHER_STUDIO_USER","staff").encode()) and
         secrets.compare_digest(credentials.password.encode(), staff_password.encode()))
-    if not (basic_valid or session_valid(request, "staff") or await managed_session_valid(request)):
+    if not (basic_valid or session_valid(request, "admin") or session_valid(request, "staff") or await managed_session_valid(request)):
         return JSONResponse({"error":"Staff login required."}, 401, headers=headers)
     if request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://"):
         return JSONResponse({"error":"Invalid origin."}, 403, headers=headers)
