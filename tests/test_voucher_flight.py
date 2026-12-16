@@ -376,6 +376,12 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     widths=page.locator('#voucher table[data-kind=land] th:first-child').evaluate_all("(xs)=>xs.map(x=>x.getBoundingClientRect().width)")
     assert max(widths)-min(widths)<1,widths
     assert "20 Dec 26" in guest_text and "25 Dec 26" in guest_text
+    # Verify the complete voucher, including flight details, without a footer-only page.
+    fill("flight0","6E1347");fill("flight1","BKK");fill("flight2","12:05")
+    fill("flight3","6E1305");fill("flight4","BKK");fill("flight5","20:50")
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert "6E1347" in page.locator("#voucher").inner_text()
+    assert "6E1305" in page.locator("#voucher").inner_text()
     assert page.pdf(path="voucher-layout-qa.pdf",format="A4",print_background=True).startswith(b"%PDF")
     assert not errors,errors
     browser.close()
