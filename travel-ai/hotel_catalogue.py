@@ -35,3 +35,12 @@ def hotel_options():
             for name in names:
                 options.append(f'<option value="{escape(name, quote=True)}" data-city="{escape(city, quote=True)}" label="{escape(city, quote=True)}"></option>')
     return '<datalist id="hotel-catalogue">' + "".join(options) + '</datalist>'
+
+def qualify_hotel_ratings(reply):
+    """Prevent unverified star claims in generated itineraries, not questions."""
+    if not re.search(r"(?im)^\s*(?:[*#-]+\s*)?(?:day|दिन)\s*0?1\b", reply):
+        return reply
+    rating = r"(?<!\w)([1-5])\s*[-‐‑‒–—]?\s*(?:stars?\b|★)"
+    reply = re.sub(rating + r"\s+(?:hotel|property|resort|accommodation)\b",
+                   "hotel (star category to be verified)", reply, flags=re.I)
+    return re.sub(rating, r"requested \1-star category (unverified)", reply, flags=re.I)
