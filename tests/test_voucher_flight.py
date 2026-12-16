@@ -199,6 +199,9 @@ with patch("app.lookup_flight",new=AsyncMock(return_value=matches(payload,"6E123
     assert c.post("/studio/flight-lookup",json=params,auth=auth,headers=origin).json()["options"][0]["time"]=="10:30"
     assert c.post("/studio/login",data={"role":"staff","username":"staff","password":auth[1]},headers=origin,follow_redirects=False).status_code==303
     assert c.post("/studio/flight-lookup",json=params,headers=origin).status_code==200
+assert TestClient(app,base_url="https://testserver").post("/studio/normalize-itinerary",json={"text":"Coral Island","days":5},headers=origin).status_code==401
+assert c.post("/studio/normalize-itinerary",json={"text":"Coral Island","days":5}).status_code==403
+assert c.post("/studio/normalize-itinerary",json={"text":"","days":5},headers=origin).status_code==400
 html=c.get("/studio").text
 
 with sync_playwright() as p:
@@ -308,12 +311,40 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     assert page.pdf(format="A4").startswith(b"%PDF")
     fill("itinerary",repeated.replace("Day 3. Nong Nooch Village Tour with Lunch\n",""))
     page.get_by_role("button",name="Generate voucher preview").click()
-    assert "missing Day 3" in page.locator("#error").inner_text()
-    assert not page.locator("#voucher").is_visible()
+    assert page.locator("#voucher").is_visible()
+    assert "No service specified - confirm itinerary" in page.locator("#voucher").inner_text()
     fill("itinerary",repeated.replace("Day 1. Alcazar","Alcazar"))
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
     assert page.locator("#voucher h4").count()==5
+    assert not errors,errors
+    # Mixed day labels and inline headings, without changing the supplied services.
+    fill("itinerary",repeated.replace("Day 1.","D1 -").replace("Day 2.","Second day:").replace("Day 3.","Day Three:").replace("\nDay 4."," Day 4."))
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#voucher").is_visible()
+    assert page.locator("#voucher h4").count()==5
+    assert "06:00 PM" in page.locator("#voucher").inner_text()
+    # Direct preview from plain activities.
+    fill("itinerary","Coral Island, Alcazar")
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#voucher").is_visible()
+    assert "Coral Island" in page.locator("#voucher").inner_text()
+    # Narrative is normalized by the AI endpoint before preview.
+    prose="We arrive at Bangkok Airport and transfer to Pattaya Hotel by PVT, then Alcazar Show PVT pickup 06:00 PM. Next day Coral Island Tour with Lunch SIC pickup 09:00 AM. Day three Nong Nooch Village Tour with Lunch. Day four Pattaya City Tour and Tiger Park (Medium Tiger) PVT pickup 11:00 AM. Day five checkout and transfer to Bangkok Airport PVT pickup 03:00 AM."
+    def normalize(route):
+        assert route.request.post_data_json=={"text":prose,"days":5}
+        route.fulfill(json={"lines":repeated.splitlines()})
+    page.route("https://testserver/studio/normalize-itinerary",normalize)
+    fill("itinerary",prose)
+    page.get_by_role("button",name="Generate voucher preview").click()
+    page.locator("#voucher").wait_for(state="visible")
+    assert "06:00 PM" in page.locator("#voucher").inner_text()
+    page.unroute("https://testserver/studio/normalize-itinerary")
+    page.route("https://testserver/studio/normalize-itinerary",lambda route:route.fulfill(status=503,json={"error":"AI unavailable"}))
+    fill("itinerary",prose)
+    page.get_by_role("button",name="Generate voucher preview").click()
+    page.wait_for_function("document.querySelector('#error').textContent.includes('AI unavailable')")
+    assert page.locator("[name=itinerary]").input_value()==prose
     assert not errors,errors
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")
