@@ -54,11 +54,14 @@ def matches(payload, number, day, role, airport=""):
         results[(code, item["time"], item["other_airport"])] = item
     return list(results.values())
 
-async def lookup_flight(number, day, role, airport=""):
+async def lookup_flight(number, day, role, airport="", allow_schedule=False):
     if not all(isinstance(x, str) for x in (number, day, role, airport)):
         raise FlightLookupError(400, "Enter a flight number, local date and sector.")
     number = normalize_number(number)
     airport = airport.strip().upper()
+    undated = not day and allow_schedule is True
+    if undated:
+        day = datetime.now(timezone.utc).date().isoformat()
     try:
         if date.fromisoformat(day).isoformat() != day:
             raise ValueError()
@@ -67,7 +70,7 @@ async def lookup_flight(number, day, role, airport=""):
     if not re.fullmatch(r"[A-Z0-9]{2,3}\d{1,4}[A-Z]?", number) or role not in ("Arrival", "Departure") or (airport and not re.fullmatch(r"[A-Z]{3}", airport)):
         raise FlightLookupError(400, "Use a flight number like 6E123 and an optional three-letter airport code.")
     if os.getenv("TAVILY_API_KEY", "").strip():
-        return await lookup_tavily_flight(number, day, role, airport)
+        return await lookup_tavily_flight(number, day, role, airport, allow_schedule is True, undated)
     key = os.getenv("AERODATABOX_API_KEY", "").strip()
     if not key or os.getenv("AERODATABOX_COMMERCIAL_ALLOWED") != "yes":
         raise FlightLookupError(503, "Free web flight search is not configured yet. Paste or enter ticket timing instead.")
@@ -109,7 +112,10 @@ async def lookup_flight(number, day, role, airport=""):
             raise FlightLookupError(502, "Flight data temporarily unavailable. Enter timing from the ticket.")
         with _lock:
             _cache[cache_key] = (now+900, payload)
-    return matches(payload, number, day, role, airport)
+    options = matches(payload, number, day, role, airport)
+    if undated:
+        for item in options: item["schedule_only"] = True
+    return options
 
 
 
@@ -263,45 +269,51 @@ def flightstats_any_rows(lines,url,number):
 
 
 def trip_rows(lines, url, number):
-    # Trip.com cards expose Scheduled: HH:MM, Mon D for both sectors. Only use a
-    # card when an ISO check-in date on that same card anchors the departure year.
+    """Parse each dated Trip.com card, even when route appears once above all cards."""
     if not re.fullmatch(r"/flights/status-"+re.escape(number)+r"/?",urlsplit(url).path,re.I):
         return []
     if not any(re.match(re.escape(number)+r"\s+Flight Status\b",l,re.I) for l in lines[:30]):
         return []
     lines=lines[:next((i for i,l in enumerate(lines) if re.search(r"Track the Previous Flight Status|Aircraft Details|Flight History",l,re.I)),len(lines))]
-    # Each card starts with a route pair. Never join data across card boundaries.
-    starts=[i for i,l in enumerate(lines) if re.fullmatch(r"[A-Z]{3}\s*[-–→]\s*[A-Z]{3}",l)]
+    # One route heading may cover yesterday/today/tomorrow. Partition by flight
+    # status/card headers, never combine an arrival from one card with another.
+    routes=[i for i,l in enumerate(lines) if re.fullmatch(r"[A-Z]{3}\s*[-–→]\s*[A-Z]{3}",l)]
     rows=[]
-    for n,i in enumerate(starts):
-        end=starts[n+1] if n+1<len(starts) else len(lines)
-        card=lines[i:end]
-        route=re.split(r"\s*[-–→]\s*",card[0]); parts=[]
-        for j,l in enumerate(card):
-            m=re.fullmatch(r"Scheduled:\s*(\d{1,2}:\d{2}(?:\s*[AP]M)?)\s*,\s*([A-Za-z]{3,9}\s+\d{1,2})(?:,?\s+(\d{4}))?",l,re.I)
-            if not m:
+    card_status=r"(?:scheduled|departed|landed|arrived|delayed|in flight|en route|cancelled|canceled|diverted)"
+    for n,i in enumerate(routes):
+        end=routes[n+1] if n+1<len(routes) else len(lines)
+        route=re.split(r"\s*[-–→]\s*",lines[i])
+        block=lines[i+1:end]
+        starts=[j for j,l in enumerate(block) if re.fullmatch(card_status,l,re.I)]
+        if not starts:
+            starts=[0]
+        for k,j in enumerate(starts):
+            card=block[j:starts[k+1] if k+1<len(starts) else len(block)]
+            parts=[]
+            for a,l in enumerate(card):
+                m=re.fullmatch(r"Scheduled:\s*(\d{1,2}:\d{2}(?:\s*[AP]M)?)\s*,\s*([A-Za-z]{3,9}\s+\d{1,2})(?:,?\s+(\d{4}))?",l,re.I)
+                if not m:
+                    continue
+                prev=" ".join(card[max(0,a-4):a]);codes=re.findall(r"\(([A-Z]{3})\)",prev)
+                if codes:
+                    parts.append((codes[-1],clock(m[1]),m[2],m[3]))
+            if len(parts)!=2 or [p[0] for p in parts]!=route or not all(p[1] for p in parts):
                 continue
-            prev=" ".join(card[max(0,j-4):j]); codes=re.findall(r"\(([A-Z]{3})\)",prev)
-            if not codes:
+            anchor=next((re.search(r"Check-in closes at (\d{4}-\d{2}-\d{2})\b",l,re.I) for l in card if re.search(r"Check-in closes at \d{4}-\d{2}-\d{2}\b",l,re.I)),None)
+            year=parts[0][3] or (anchor[1][:4] if anchor else "")
+            if not year:
                 continue
-            parts.append((codes[-1],clock(m[1]),m[2],m[3]))
-        if len(parts)!=2 or [p[0] for p in parts]!=route or not all(p[1] for p in parts):
-            continue
-        anchor=next((re.search(r"Check-in closes at (\d{4}-\d{2}-\d{2})\b",l,re.I) for l in card if re.search(r"Check-in closes at \d{4}-\d{2}-\d{2}\b",l,re.I)),None)
-        year=parts[0][3] or (anchor[1][:4] if anchor else "")
-        if not year:
-            continue
-        def day_for(p,y):
-            return dated(p[2]+", "+str(p[3] or y))
-        dep_day=day_for(parts[0],year)
-        if not dep_day or (not parts[0][3] and (not anchor or anchor[1]!=dep_day)):
-            continue
-        arr_day=day_for(parts[1],year)
-        if arr_day and arr_day<dep_day and not parts[1][3] and dep_day[5:7]=="12" and arr_day[5:7]=="01":
-            arr_day=day_for(parts[1],int(year)+1)
-        if not arr_day:
-            continue
-        rows.append({"number":number,"departure":{"airport":parts[0][0],"date":dep_day,"time":parts[0][1]},"arrival":{"airport":parts[1][0],"date":arr_day,"time":parts[1][1]},"status":status_text(card),"source_url":url})
+            def day_for(p,y):
+                return dated(p[2]+", "+str(p[3] or y))
+            dep_day=day_for(parts[0],year)
+            if not dep_day or (not parts[0][3] and (not anchor or anchor[1]!=dep_day)):
+                continue
+            arr_day=day_for(parts[1],year)
+            if arr_day and arr_day<dep_day and not parts[1][3] and dep_day[5:7]=="12" and arr_day[5:7]=="01":
+                arr_day=day_for(parts[1],int(year)+1)
+            if not arr_day:
+                continue
+            rows.append({"number":number,"departure":{"airport":parts[0][0],"date":dep_day,"time":parts[0][1]},"arrival":{"airport":parts[1][0],"date":arr_day,"time":parts[1][1]},"status":status_text(card),"source_url":url})
     return rows
 
 
@@ -325,6 +337,27 @@ def flightinfo_rows(lines, url, number, day, role):
         d=dated(lines[i]);t=clock(lines[i+1])
         a=re.search(r"\(([A-Z]{3})\)\s*$",lines[i+2]);b=re.search(r"\(([A-Z]{3})\)\s*$",lines[i+3])
         if d and t and a and b and any(normalize_number(l)==number for l in lines[i+4:i+8]):
+            listed.add((d,t,a[1],b[1]))
+    # Tavily sometimes returns a markdown table rather than expanded text.
+    for line in lines[upcoming+1:]:
+        cells=[c.strip() for c in line.strip("|").split("|")]
+        if len(cells)<5:
+            continue
+        d=dated(cells[0]);t=clock(cells[1])
+        a=re.search(r"\(([A-Z]{3})\)\s*$",cells[2]);b=re.search(r"\(([A-Z]{3})\)\s*$",cells[3])
+        if d and t and a and b and any(normalize_number(c)==number for c in cells[4:]):
+            listed.add((d,t,a[1],b[1]))
+    # Extraction may interleave explicit field names in a vertical table.
+    for i,line in enumerate(lines[upcoming+1:],upcoming+1):
+        if line.lower() not in ("date","date:"):
+            continue
+        row=lines[i:i+18]
+        def read(label):
+            k=next((j for j,l in enumerate(row[:-1]) if l.lower().rstrip(":")==label),-1)
+            return row[k+1] if k>=0 else ""
+        d=dated(read("date"));t=clock(read("time"))
+        a=re.search(r"\(([A-Z]{3})\)\s*$",read("from"));b=re.search(r"\(([A-Z]{3})\)\s*$",read("to"))
+        if d and t and a and b and normalize_number(read("status"))==number:
             listed.add((d,t,a[1],b[1]))
     section=lines[start+1:end]
     starts=[]
@@ -456,11 +489,11 @@ def free_allowance(payload):
             and is_count(key_usage) and (key_limit is None or (is_count(key_limit) and key_usage<key_limit)))
 
 
-async def lookup_tavily_flight(number, day, role, airport=""):
+async def lookup_tavily_flight(number, day, role, airport="", allow_schedule=False, undated=False):
     key=os.getenv("TAVILY_API_KEY","").strip()
     if not key:
         raise FlightLookupError(503,"Web search key is unavailable. Enter ticket details.")
-    cache_key=(number,day,role,airport)
+    cache_key=(number,day,role,airport,allow_schedule,undated)
     now=monotonic()
     with _lock:
         for k,(expiry,_) in list(_web_cache.items()):
@@ -474,6 +507,8 @@ async def lookup_tavily_flight(number, day, role, airport=""):
     # A single low-cost Basic Search. Exact local arrival may depart the prior day.
     requested=date.fromisoformat(day)
     query=f"Flight {number} {requested.strftime('%d %b %Y')} ({day}) {role.lower()} scheduled gate time flight status"+(f" {airport}" if airport else "")+" FlightStats Trip.com flight.info timetable"+(f" (departure may be {(requested-timedelta(days=1)).isoformat()})" if role=="Arrival" else "")
+    if undated:
+        query=f"Flight {number} published current scheduled departure arrival airport local time FlightStats Trip.com flight.info timetable"+(f" {airport}" if airport else "")
     try:
         async with httpx.AsyncClient(timeout=25,follow_redirects=False) as client:
             headers={"Authorization":"Bearer "+key}
@@ -487,17 +522,38 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             response.raise_for_status()
             payload=response.json()
             results=tavily_matches(payload,number,day,role,airport)
+            evidence=[payload]
             # One bounded Basic Extract only when search returned a matching tracker
             # but no exact-date sector. Never accept adjacent-day times.
             if not results:
-                links=[f"https://www.flight.info/{number}"]+dated_tracker_links(payload,number,day,role)
+                links=[f"https://www.flight.info/{number}"]+dated_tracker_links(payload,number,day,role)+[f"https://www.trip.com/flights/status-{number.lower()}/"]
                 if links:
                     quota=await client.get(TAVILY_URL+"/usage",headers=headers)
                     quota.raise_for_status()
                     if free_allowance(quota.json()):
                         extracted=await client.post(TAVILY_URL+"/extract",headers=headers,json={"urls":links,"extract_depth":"basic","format":"markdown","include_usage":True})
                         extracted.raise_for_status()
-                        results=tavily_matches(extracted.json(),number,day,role,airport)
+                        extracted_payload=extracted.json()
+                        evidence.append(extracted_payload)
+                        results=tavily_matches(extracted_payload,number,day,role,airport)
+            if not results and allow_schedule:
+                # No date-specific match. Offer the closest upcoming published
+                # reference schedule, not a fabricated schedule for travel date.
+                today=datetime.now(timezone.utc).date()
+                dates=[today+timedelta(days=i) for i in range(8)]
+                for candidate in dates:
+                    if candidate.isoformat()==day: continue
+                    found=[]
+                    for source in evidence:
+                        try: found.extend(tavily_matches(source,number,candidate.isoformat(),role,airport))
+                        except FlightLookupError as exc:
+                            if exc.status!=409: raise
+                    if found:
+                        results=list({(x["airport"],x["time"],x["other_airport"]):x for x in found}.values())
+                        for item in results: item["schedule_only"]=True
+                        break
+            if undated:
+                for item in results: item["schedule_only"]=True
     except FlightLookupError:
         raise
     except (httpx.HTTPError,ValueError,TypeError):

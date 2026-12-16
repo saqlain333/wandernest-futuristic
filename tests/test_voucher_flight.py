@@ -159,6 +159,45 @@ assert not tavily_matches(info_payload,"6E1305","2026-12-24","Departure","BKK")
 assert not tavily_matches(info_payload,"6E1305","2026-12-25","Arrival","DEL")
 assert not tavily_matches(search_result(info_text.replace("IATA: 6E1305","IATA: 6E999"),info_url),"6E1305","2026-12-25","Departure","BKK")
 assert not tavily_matches(info_payload,"6E1305","2026-12-25","Departure","DMK")
+# Trip.com current multi-card layout: one route heading, several dates.
+multi_trip="""# AI2333 Flight Status (Bangkok to New Delhi)
+BKK-DEL
+Arrived
+Bangkok(BKK)
+07:31
+Scheduled: 07:30, Dec 15
+Suvarnabhumi Airport
+New Delhi(DEL)
+10:26
+Scheduled: 10:45, Dec 15
+Scheduled
+Bangkok(BKK)
+07:30
+Scheduled: 07:30, Dec 16
+Suvarnabhumi Airport
+New Delhi(DEL)
+10:26
+Scheduled: 10:45, Dec 16
+Check-in closes at 2026-12-16 06:30.
+Scheduled
+Bangkok(BKK)
+07:30
+Scheduled: 07:30, Dec 17
+Suvarnabhumi Airport
+New Delhi(DEL)
+10:45
+Scheduled: 10:45, Dec 17
+Check-in closes at 2026-12-17 06:30.
+"""
+multi_payload=search_result(multi_trip,"https://ae.trip.com/flights/status-ai2333/")
+assert tavily_matches(multi_payload,"AI2333","2026-12-16","Arrival")[0]["airport"]=="DEL"
+assert tavily_matches(multi_payload,"AI2333","2026-12-17","Departure")[0]["time"]=="07:30"
+assert not tavily_matches(multi_payload,"AI2333","2026-12-15","Arrival")
+# Published schedule in a labelled or markdown table is equivalent to the expanded rows.
+table_info=info_text.replace("25 Dec 2026\n20:50\nBangkok(BKK)\nDelhi(DEL)\nAirbus A321neo\n6E1305","| Date | Time | From | To | Aircraft | Status |\n| 25 Dec 2026 | 20:50 | Bangkok(BKK) | Delhi(DEL) | Airbus A321neo | 6E1305 |")
+assert tavily_matches(search_result(table_info,info_url),"6E1305","2026-12-26","Arrival")[0]["time"]=="00:05"
+label_info=info_text.replace("25 Dec 2026\n20:50\nBangkok(BKK)\nDelhi(DEL)\nAirbus A321neo\n6E1305","Date:\n25 Dec 2026\nTime:\n20:50\nFrom:\nBangkok(BKK)\nTo:\nDelhi(DEL)\nAircraft:\nAirbus A321neo\nStatus:\n6E1305")
+assert tavily_matches(search_result(label_info,info_url),"6E1305","2026-12-26","Arrival")[0]["time"]=="00:05"
 free={"account":{"current_plan":"Researcher","plan_usage":10,"plan_limit":1000,"paygo_usage":0,"paygo_limit":0},"key":{"usage":10,"limit":1000}}
 assert free_allowance(free)
 null_free=deepcopy(free);null_free["account"]["paygo_limit"]=None;assert free_allowance(null_free)
@@ -201,6 +240,20 @@ tt=TimetableClient()
 with patch.dict(os.environ,{"TAVILY_API_KEY":"test-only"}),patch.object(flight_lookup.httpx,"AsyncClient",return_value=tt):
     result=asyncio.run(lookup_flight("6E1305","2026-12-25","Departure","BKK"))
     assert result[0]["time"]=="20:50" and tt.posts==2
+# Undated lookup uses a current published schedule and flags it as a reference.
+class FixedDateTime(flight_lookup.datetime):
+    @classmethod
+    def now(cls,tz=None):
+        return cls(2026,12,16,10,0,tzinfo=tz)
+class UndatedClient(WebClient):
+    async def post(self,url,headers,json):
+        self.posts+=1
+        assert url.endswith("/search") and "AI2333" in json["query"]
+        return WebResponse(multi_payload)
+with patch.dict(os.environ,{"TAVILY_API_KEY":"test-only"}),patch.object(flight_lookup,"datetime",FixedDateTime),patch.object(flight_lookup.httpx,"AsyncClient",return_value=UndatedClient()):
+    ref=asyncio.run(lookup_flight("AI 2333","","Arrival","",True))[0]
+    assert ref["airport"]=="DEL" and ref["time"]=="10:45" and ref["schedule_only"] is True
+flight_lookup._web_calls.clear()  # isolate provider quota regression from earlier success cases
 paid=deepcopy(free);paid["account"]["paygo_limit"]=50
 paid_client=WebClient(paid)
 with patch.dict(os.environ,{"TAVILY_API_KEY":"test-only"}),patch.object(flight_lookup.httpx,"AsyncClient",return_value=paid_client):
@@ -298,7 +351,7 @@ with sync_playwright() as p:
     # Input alone triggers a debounced search without leaving the flight field.
     assert page.locator('[name="flight0"]').evaluate('(el)=>el===document.activeElement')
     page.wait_for_function("document.querySelector('[name=flight2]').value==='18:35'")
-    assert calls==[{"number":"AI2356","date":"2026-12-16","role":"Arrival","airport":""}],calls
+    assert calls==[{"number":"AI2356","date":"2026-12-16","role":"Arrival","airport":"","allow_schedule":True}],calls
     assert page.locator('[name="flight1"]').input_value()=="DEL"
     page.locator('[name="flight0"]').focus()
     page.locator('[name="guest"]').focus()
@@ -306,6 +359,19 @@ with sync_playwright() as p:
     assert "Tavily web search" in page.locator("#lookup-Arrival-status").inner_text()
     assert "BKK 15:10" in page.locator("#lookup-Arrival-status").inner_text()
     assert page.locator("#lookup-Arrival-status a").get_attribute("href")==source
+    # Flight-number-only entry must autofill a clearly labelled reference schedule.
+    page.unroute("https://testserver/studio/flight-lookup")
+    undated_calls=[]
+    reference=dict(tavily_matches(multi_payload,"AI2333","2026-12-16","Arrival")[0],schedule_only=True)
+    def undated_response(route):
+        undated_calls.append(route.request.post_data_json)
+        route.fulfill(json={"options":[reference]})
+    page.route("https://testserver/studio/flight-lookup",undated_response)
+    fill("arrival","");fill("flight0","AI 2333")
+    page.wait_for_function("document.querySelector('[name=flight2]').value==='10:45'")
+    assert undated_calls[-1]["date"]=="" and undated_calls[-1]["allow_schedule"]
+    assert page.locator('[name="flight1"]').input_value()=="DEL"
+    assert "travel date not verified" in page.locator("#lookup-Arrival-status").inner_text()
     fill("arrival","2027-01-02")
     page.unroute("https://testserver/studio/flight-lookup")
     page.route("https://testserver/studio/flight-lookup",lambda route:route.fulfill(status=503,json={"error":"Provider unavailable; use ticket details."}))

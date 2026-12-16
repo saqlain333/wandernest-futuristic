@@ -134,7 +134,7 @@ async def studio_flight_lookup(request: Request, credentials: HTTPBasicCredentia
         data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError()
-        options = await lookup_flight(data.get("number",""), data.get("date",""), data.get("role",""), data.get("airport",""))
+        options = await lookup_flight(data.get("number",""), data.get("date",""), data.get("role",""), data.get("airport",""), data.get("allow_schedule") is True)
         return JSONResponse({"options":options}, headers=headers)
     except FlightLookupError as exc:
         return JSONResponse({"error":str(exc)}, exc.status, headers=headers)
