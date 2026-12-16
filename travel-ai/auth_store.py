@@ -93,3 +93,33 @@ class StaffStore:
                 r.raise_for_status()
                 return
             raise RuntimeError("Concurrent update; retry")
+
+class PickupStore(StaffStore):
+    """Shared admin-approved operational defaults; isolated from staff credentials."""
+    def __init__(self):
+        super().__init__()
+        self.url=self.url.rsplit("/",2)[0]+"/activities/pickups.json"
+
+    async def list(self):
+        async with httpx.AsyncClient(timeout=10) as client:
+            items,_=await self.read(client)
+            return items
+
+    async def save(self, entries):
+        def key(r):
+            return tuple(re.sub(r"[^a-z0-9]+"," ",r[k].lower()).strip() for k in ("destination","city","activity"))
+        async with httpx.AsyncClient(timeout=10) as client:
+            for _ in range(3):
+                records,sha=await self.read(client)
+                merged={key(r):r for r in records}
+                for entry in entries:
+                    merged[key(entry)]=entry
+                if len(merged)>1000:
+                    raise ValueError("Pickup default limit reached")
+                body={"message":"Update activity pickup defaults","branch":"main","content":base64.b64encode(json.dumps(list(merged.values()),ensure_ascii=False).encode()).decode()}
+                if sha: body["sha"]=sha
+                response=await client.put(self.url,headers=self.headers,json=body)
+                if response.status_code in (409,422): continue
+                response.raise_for_status()
+                return
+            raise RuntimeError("Concurrent pickup update; retry")

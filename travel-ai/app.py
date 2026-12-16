@@ -108,11 +108,60 @@ async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_
         if not (valid_user and valid_password):
             raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
     page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
-    return HTMLResponse(page.read_text(encoding="utf-8").replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
+    return HTMLResponse(page.read_text(encoding="utf-8").replace('data-pickup-admin="false"','data-pickup-admin="true"' if session_valid(request,"admin") else 'data-pickup-admin="false"').replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
 
 
 from flight_lookup import lookup_flight, FlightLookupError
+
+# Read reusable activity timings as staff; only an authenticated admin can
+# save an explicitly selected city/activity default. No booking or passenger data.
+from auth_store import PickupStore
+
+@app.get("/studio/pickup-defaults",include_in_schema=False)
+async def pickup_defaults(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
+    headers={"Cache-Control":"no-store"}
+    password=os.getenv("VOUCHER_STUDIO_PASSWORD","")
+    basic=bool(credentials and len(password)>=8 and secrets.compare_digest(credentials.username.encode(),os.getenv("VOUCHER_STUDIO_USER","staff").encode()) and secrets.compare_digest(credentials.password.encode(),password.encode()))
+    if not (basic or session_valid(request,"admin") or session_valid(request,"staff") or await managed_session_valid(request)):
+        return JSONResponse({"error":"Staff login required"},401,headers=headers)
+    try:
+        return JSONResponse({"items":await PickupStore().list()},headers=headers)
+    except Exception:
+        return JSONResponse({"error":"Pickup defaults unavailable"},503,headers=headers)
+
+@app.post("/studio/pickup-defaults",include_in_schema=False)
+async def save_pickup_defaults(request: Request):
+    headers={"Cache-Control":"no-store"}
+    if not session_valid(request,"admin"):
+        return JSONResponse({"error":"Administrator login required"},403,headers=headers)
+    if request.headers.get("origin")!=str(request.base_url).rstrip("/").replace("http://","https://"):
+        return JSONResponse({"error":"Invalid origin"},403,headers=headers)
+    raw=bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw)>16000:
+            return JSONResponse({"error":"Request too large"},413,headers=headers)
+    try:
+        items=json.loads(raw)["items"]
+        if not isinstance(items,list) or not 1<=len(items)<=30: raise ValueError()
+        clean=[]
+        seen={}
+        for item in items:
+            if not isinstance(item,dict) or set(item)!={"destination","city","activity","time"}: raise ValueError()
+            values={k:v.strip() for k,v in item.items() if isinstance(v,str)}
+            if len(values)!=4 or not all(1<=len(values[k])<=limit and not re.search(r"[\n\r\t]",values[k]) for k,limit in (("destination",80),("city",80),("activity",160))) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",values["time"]): raise ValueError()
+            key=tuple(re.sub(r'[^a-z0-9]+',' ',values[k].lower()).strip() for k in ('destination','city','activity'))
+            if key in seen and seen[key]!=values['time']: raise ValueError()
+            seen[key]=values['time']
+            clean.append(values)
+    except (ValueError,TypeError,KeyError):
+        return JSONResponse({"error":"Invalid pickup default"},400,headers=headers)
+    try:
+        await PickupStore().save(clean)
+        return JSONResponse({"saved":len(clean)},headers=headers)
+    except Exception:
+        return JSONResponse({"error":"Pickup default storage unavailable"},503,headers=headers)
 
 @app.post("/studio/flight-lookup", include_in_schema=False)
 async def studio_flight_lookup(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):

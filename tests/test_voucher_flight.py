@@ -279,6 +279,21 @@ with patch("app.lookup_flight",new=AsyncMock(return_value=matches(payload,"6E123
 assert TestClient(app,base_url="https://testserver").post("/studio/normalize-itinerary",json={"text":"Coral Island","days":5},headers=origin).status_code==401
 assert c.post("/studio/normalize-itinerary",json={"text":"Coral Island","days":5}).status_code==403
 assert c.post("/studio/normalize-itinerary",json={"text":"","days":5},headers=origin).status_code==400
+# Only admin can persist a reusable pickup; malformed records and cross-origin writes fail.
+sample_default={"destination":"Thailand","city":"Bangkok","activity":"Jurassic World Experience PVT","time":"11:45"}
+assert c.post("/studio/pickup-defaults",json={"items":[sample_default]},headers=origin).status_code==403
+admin=TestClient(app,base_url="https://testserver")
+os.environ["VOUCHER_ADMIN_PASSWORD"]="test-admin-secret-only"
+assert admin.post("/studio/login",data={"role":"admin","username":"Admin","password":os.environ["VOUCHER_ADMIN_PASSWORD"]},headers=origin,follow_redirects=False).status_code==303
+assert 'data-pickup-admin="true"' in admin.get("/studio").text
+assert admin.post("/studio/pickup-defaults",json={"items":[sample_default]}).status_code==403
+with patch("app.PickupStore") as store:
+    store.return_value.save=AsyncMock()
+    store.return_value.list=AsyncMock(return_value=[sample_default])
+    assert admin.post("/studio/pickup-defaults",json={"items":[sample_default]},headers=origin).json()=={"saved":1}
+    store.return_value.save.assert_awaited_once_with([sample_default])
+    assert admin.post("/studio/pickup-defaults",json={"items":[dict(sample_default,time="99:00")]},headers=origin).status_code==400
+    assert c.get("/studio/pickup-defaults").json()=={"items":[sample_default]}
 html=c.get("/studio").text
 
 with sync_playwright() as p:
@@ -434,6 +449,34 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
     assert "Coral Island" in page.locator("#voucher").inner_text()
+    # Unknown pickup times request staff confirmation instead of printing blanks.
+    page.route("https://testserver/studio/pickup-defaults",lambda route:route.fulfill(json={"items":[]}))
+    fill("itinerary","Jurassic World Experience PVT")
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#pickup-review").is_visible()
+    assert not page.locator("#voucher").is_visible()
+    assert page.locator("#pickup-questions input[type=time]").count()==1
+    page.locator("#pickup-apply").click()
+    assert "Please enter every pickup" in page.locator("#pickup-status").inner_text()
+    page.locator("#pickup-questions input[type=time]").fill("11:45")
+    page.locator("#pickup-apply").click()
+    page.locator("#voucher").wait_for(state="visible")
+    assert "Jurassic World Experience PVT" in page.locator("#voucher").inner_text()
+    assert "11:45 AM" in page.locator("#voucher").inner_text()
+    assert not page.locator("#pickup-review").is_visible()
+    assert "11:45 AM" in page.locator("[name=itinerary]").input_value()
+    # Explicit pickup time is retained; multiple new activities are independent.
+    fill("itinerary","Day 1 Arrival\nDay 2 Jurassic World Experience PVT Pick Up Time - 10:15 AM; New Aquarium\nDay 3 New Aquarium\nDay 4 Leisure\nDay 5 Departure")
+    page.get_by_role("button",name="Generate voucher preview").click()
+    assert page.locator("#pickup-questions input[type=time]").count()==2
+    page.locator("#pickup-questions input[type=time]").nth(0).fill("13:30")
+    page.locator("#pickup-questions input[type=checkbox]").nth(2).check()
+    page.locator("#pickup-apply").click()
+    page.locator("#voucher").wait_for(state="visible")
+    assert "10:15 AM" in page.locator("#voucher").inner_text()
+    assert "01:30 PM" in page.locator("#voucher").inner_text()
+    assert "No pickup required" not in page.locator("#voucher").inner_text()
+    page.unroute("https://testserver/studio/pickup-defaults")
     # Narrative is normalized by the AI endpoint before preview.
     prose="We arrive at Bangkok Airport and transfer to Pattaya Hotel by PVT, then Alcazar Show PVT pickup 06:00 PM. Next day Coral Island Tour with Lunch SIC pickup 09:00 AM. Day three Nong Nooch Village Tour with Lunch. Day four Pattaya City Tour and Tiger Park (Medium Tiger) PVT pickup 11:00 AM. Day five checkout and transfer to Bangkok Airport PVT pickup 03:00 AM."
     def normalize(route):
