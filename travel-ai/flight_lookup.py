@@ -305,6 +305,70 @@ def trip_rows(lines, url, number):
     return rows
 
 
+
+def flightinfo_rows(lines, url, number, day, role):
+    """Published timetables need explicit local dates, route, times and operating day.
+    For a 'Begins Now' row require a matching dated upcoming flight on the same page.
+    Never copy yesterday's flight status into a future date."""
+    if not re.fullmatch(r"/"+re.escape(number)+r"/?",urlsplit(url).path,re.I):
+        return []
+    if not any(re.search(r"\bIATA:\s*"+re.escape(number)+r"\b",l,re.I) for l in lines[:40]):
+        return []
+    start=next((i for i,l in enumerate(lines) if l.lower()=="flight schedule"),-1)
+    if start<0:
+        return []
+    end=next((i for i in range(start+1,len(lines)) if re.match(r"(?:general route info|upcoming scheduled flights)",lines[i],re.I)),len(lines))
+    upcoming=next((i for i,l in enumerate(lines) if re.match(r"upcoming scheduled flights",l,re.I)),len(lines))
+    # The upcoming table provides departure date, time and exact airport codes.
+    listed=set()
+    for i in range(upcoming+1,len(lines)-4):
+        d=dated(lines[i]);t=clock(lines[i+1])
+        a=re.search(r"\(([A-Z]{3})\)\s*$",lines[i+2]);b=re.search(r"\(([A-Z]{3})\)\s*$",lines[i+3])
+        if d and t and a and b and any(normalize_number(l)==number for l in lines[i+4:i+8]):
+            listed.add((d,t,a[1],b[1]))
+    section=lines[start+1:end]
+    starts=[]
+    for i in range(len(section)-3):
+        if re.fullmatch(r"\d{1,2}:\d{2}(?:\s*[AP]M)?",section[i],re.I) and re.search(r"\(([A-Z]{3})\)(?:\s+T[\w-]+)?$",section[i+1]) and re.fullmatch(r"\d{1,2}:\d{2}(?:\s*[AP]M)?",section[i+2],re.I) and re.search(r"\(([A-Z]{3})\)(?:\s+T[\w-]+)?$",section[i+3]):
+            starts.append(i)
+    rows=[]
+    for j,i in enumerate(starts):
+        block=section[i:starts[j+1] if j+1<len(starts) else len(section)]
+        dt,at=clock(block[0]),clock(block[2])
+        dc=re.search(r"\(([A-Z]{3})\)",block[1])[1];ac=re.search(r"\(([A-Z]{3})\)",block[3])[1]
+        def value(label):
+            k=next((k for k,l in enumerate(block[:-1]) if l.lower()==label),-1)
+            return block[k+1] if k>=0 else ""
+        same=value("same day flight").lower()
+        if same not in ("yes","no") or not dt or not at or dc==ac:
+            continue
+        requested=date.fromisoformat(day)
+        dep=requested-timedelta(days=1) if role=="Arrival" and same=="no" else requested
+        arr=dep+timedelta(days=1) if same=="no" else dep
+        dep_iso=dep.isoformat()
+        one=dated(value("operates only"))
+        begin_raw=value("begins");begin=dated(begin_raw);valid=dated(value("valid to"))
+        listed_exact=(dep_iso,dt,dc,ac) in listed
+        if one:
+            valid_date=one==dep_iso
+        elif valid and begin:
+            valid_date=begin<=dep_iso<=valid
+        elif valid and begin_raw.lower()=="now":
+            valid_date=listed_exact and dep_iso<=valid
+        else:
+            valid_date=False
+        if not valid_date:
+            continue
+        frequency=next((l.lower() for l in block if l.lower().startswith("every ")),"")
+        weekday=dep.strftime("%A").lower()
+        # The site's "Every weekday" label is ambiguous on weekends: require an exact dated listing there.
+        operating=listed_exact or frequency in {"every day","everyday"} or (frequency=="every weekday" and dep.weekday()<5) or bool(re.search(r"\b"+weekday+r"\b",frequency)) or one==dep_iso
+        if not operating:
+            continue
+        rows.append({"number":number,"departure":{"airport":dc,"date":dep_iso,"time":dt},"arrival":{"airport":ac,"date":arr.isoformat(),"time":at},"status":"scheduled timetable","source_url":url})
+    return rows
+
+
 def tavily_matches(payload, number, day, role, airport=""):
     if not isinstance(payload,dict) or not isinstance(payload.get("results"),list):
         raise FlightLookupError(502,"Unexpected web search response. Enter ticket details.")
@@ -317,11 +381,11 @@ def tavily_matches(payload, number, day, role, airport=""):
             continue
         host=urlsplit(url).hostname
         parser=flightstats_any_rows if host in {"flightstats.com","www.flightstats.com"} else trip_rows if host=="trip.com" or host.endswith(".trip.com") else None
-        if parser is None:
+        if parser is None and host not in {"flight.info","www.flight.info"}:
             continue
         # Prefer full extracted content. Never use a generated search answer.
         lines=clean_lines(result.get("raw_content") or result.get("content"))
-        for row in parser(lines,url,number):
+        for row in (flightinfo_rows(lines,url,number,day,role) if parser is None else parser(lines,url,number)):
             dep,arr=row["departure"],row["arrival"]
             sector,other=(arr,dep) if role=="Arrival" else (dep,arr)
             if sector["date"]!=day or (airport and sector["airport"]!=airport):
@@ -332,7 +396,7 @@ def tavily_matches(payload, number, day, role, airport=""):
                 continue
             key=(dep["airport"],dep["date"],dep["time"],arr["airport"],arr["date"],arr["time"])
             if key not in out:
-                out[key]={"number":number,"date":day,"airport":sector["airport"],"time":sector["time"],"other_airport":other["airport"],"source":WEB_SOURCE,"source_url":url,"departure":dep,"arrival":arr,"status":row["status"],"checked_at":datetime.now(timezone.utc).isoformat(timespec="seconds"),"requires_confirmation":True}
+                out[key]={"number":number,"date":day,"airport":sector["airport"],"time":sector["time"],"other_airport":other["airport"],"source":("Published timetable via Tavily" if parser is None else WEB_SOURCE),"source_url":url,"departure":dep,"arrival":arr,"status":row["status"],"checked_at":datetime.now(timezone.utc).isoformat(timespec="seconds"),"requires_confirmation":True}
     if blocked:
         raise FlightLookupError(409,"Source reports a cancelled or diverted flight. Verify with the airline before scheduling transfers.")
     return list(out.values())
@@ -409,7 +473,7 @@ async def lookup_tavily_flight(number, day, role, airport=""):
         _web_calls.append(now)
     # A single low-cost Basic Search. Exact local arrival may depart the prior day.
     requested=date.fromisoformat(day)
-    query=f"Flight {number} {requested.strftime('%d %b %Y')} ({day}) {role.lower()} scheduled gate time flight status"+(f" {airport}" if airport else "")+" FlightStats Trip.com"+(f" (departure may be {(requested-timedelta(days=1)).isoformat()})" if role=="Arrival" else "")
+    query=f"Flight {number} {requested.strftime('%d %b %Y')} ({day}) {role.lower()} scheduled gate time flight status"+(f" {airport}" if airport else "")+" FlightStats Trip.com flight.info timetable"+(f" (departure may be {(requested-timedelta(days=1)).isoformat()})" if role=="Arrival" else "")
     try:
         async with httpx.AsyncClient(timeout=25,follow_redirects=False) as client:
             headers={"Authorization":"Bearer "+key}
@@ -417,7 +481,7 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             usage.raise_for_status()
             if not free_allowance(usage.json()):
                 raise FlightLookupError(503,"Free search quota or account plan could not be confirmed. No search charged; use ticket details.")
-            response=await client.post(TAVILY_URL+"/search",headers=headers,json={"query":query,"search_depth":"basic","auto_parameters":False,"topic":"general","max_results":8,"include_raw_content":"markdown","include_answer":False,"include_domains":["flightstats.com","trip.com"],"include_usage":True})
+            response=await client.post(TAVILY_URL+"/search",headers=headers,json={"query":query,"search_depth":"basic","auto_parameters":False,"topic":"general","max_results":8,"include_raw_content":"markdown","include_answer":False,"include_domains":["flightstats.com","trip.com","flight.info"],"include_usage":True})
             if response.status_code in (401,402,403,429,432,433):
                 raise FlightLookupError(503,"Free web search unavailable or quota exhausted. Enter ticket timing.")
             response.raise_for_status()
@@ -426,7 +490,7 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             # One bounded Basic Extract only when search returned a matching tracker
             # but no exact-date sector. Never accept adjacent-day times.
             if not results:
-                links=dated_tracker_links(payload,number,day,role)
+                links=[f"https://www.flight.info/{number}"]+dated_tracker_links(payload,number,day,role)
                 if links:
                     quota=await client.get(TAVILY_URL+"/usage",headers=headers)
                     quota.raise_for_status()

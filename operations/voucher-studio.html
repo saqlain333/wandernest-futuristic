@@ -60,10 +60,17 @@ for(const role of ['Arrival','Departure']){
       fields.status.textContent='Flight number or local date changed. AI will look up the new schedule when you leave the field.';
     }else fields.status.textContent='';
   }
-  fields.number.addEventListener('input',invalidate);
-  fields.date.addEventListener('input',invalidate);
+  let priorNumber=fields.number.value,priorDate=fields.date.value;
+  fields.number.addEventListener('input',()=>{
+    if(fields.number.value!==priorNumber){if(priorNumber&&fields.time.value&&!applied)fields.time.value='';priorNumber=fields.number.value}
+    invalidate();scheduleAuto();
+  });
+  fields.date.addEventListener('input',()=>{
+    if(fields.date.value!==priorDate){if(priorDate&&fields.time.value&&!applied)fields.time.value='';priorDate=fields.date.value}
+    invalidate();scheduleAuto();
+  });
   for(const field of [fields.airport,fields.time])field.addEventListener('input',()=>{
-    cancelAuto();revision++;if(field===fields.airport)lastAttempt=null;if(active){active.controller.abort();active=null;fields.button.disabled=false}clearOptions(); if(field===fields.airport&&applied&&fields.time.value===applied.time)fields.time.value='';applied=null; fields.status.textContent='Manual ticket details. Review before issuing.';
+    cancelAuto();revision++;if(field===fields.airport)lastAttempt=null;if(active){active.controller.abort();active=null;fields.button.disabled=false}clearOptions(); if(field===fields.airport&&applied&&fields.time.value===applied.time)fields.time.value='';applied=null; fields.status.textContent='Manual ticket details. Review before issuing.';if(field===fields.airport)scheduleAuto();
   });
   function apply(item){
     fields.airport.value=item.airport;fields.time.value=item.time;applied=item;
@@ -75,14 +82,25 @@ for(const role of ['Arrival','Departure']){
     $('voucher').hidden=true;$('actions').hidden=true;
   }
   const normalizeFlight=value=>value.toUpperCase().replace(/[\s-]+/g,'');
-  const requestKey=()=>[normalizeFlight(fields.number.value.trim()),fields.date.value,fields.airport.value.trim().toUpperCase()].join('|');
+  const airportInput=()=>{
+    const s=fields.airport.value.trim().toUpperCase();
+    const codes=s.match(/\b[A-Z]{3}\b/g)||[];
+    if(/^[A-Z]{3}$/.test(s))return {filter:s,allowed:[s],unknown:false};
+    const alias={'SUVARNABHUMI':'BKK','DON MUEANG':'DMK','DON MUANG':'DMK','PHUKET':'HKT','KRABI':'KBV','DELHI':'DEL','NEW DELHI':'DEL','MUMBAI':'BOM','HANOI':'HAN','DA NANG':'DAD','HO CHI MINH':'SGN','BALI':'DPS','DENPASAR':'DPS','PHU QUOC':'PQC','HONG KONG':'HKG','MACAU':'MFM','BAKU':'GYD'};
+    if(/BANGKOK/.test(s)&&!codes.some(c=>['BKK','DMK'].includes(c))&&!/SUVARNABHUMI|DON MU(E|)ANG/.test(s))return {filter:'',allowed:['BKK','DMK'],unknown:false};
+    for(const [name,code] of Object.entries(alias))if(s===name||s===name+' AIRPORT'||s===name+' INTERNATIONAL AIRPORT')return {filter:code,allowed:[code],unknown:false};
+    const bracket=s.match(/\(([A-Z]{3})\)/),prefix=s.match(/^([A-Z]{3})\s+[-–]?\s+[A-Z]/);if(bracket||prefix){const code=(bracket||prefix)[1];return {filter:code,allowed:[code],unknown:false};}
+    return {filter:'',allowed:[],unknown:!!s};
+  };
+  const requestKey=()=>[normalizeFlight(fields.number.value.trim()),fields.date.value,airportInput().filter,fields.airport.value.trim().toUpperCase()].join('|');
   function scheduleAuto(){
     cancelAuto();
-    if(fields.time.value||!fields.date.value||!(/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(normalizeFlight(fields.number.value.trim()))))return;
+    if(fields.time.value||!(/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(normalizeFlight(fields.number.value.trim()))))return;
+    if(!fields.date.value){fields.status.textContent='Select the travel date to autofill the flight.';return;}
     const key=requestKey();
     if(key===lastAttempt||active?.key===key)return;
-    // A committed edit (change/blur), not each keystroke, triggers a lookup.
-    autoTimer=setTimeout(()=>{autoTimer=null; if(requestKey()===key&&!fields.time.value)lookup(true)},250);
+    // Debounced typing and paste trigger an automatic lookup without leaving the field.
+    autoTimer=setTimeout(()=>{autoTimer=null; if(requestKey()===key&&!fields.time.value)lookup(true)},650);
   }
   for(const field of [fields.number,fields.date,fields.airport]){
     field.addEventListener('change',scheduleAuto);
@@ -91,20 +109,20 @@ for(const role of ['Arrival','Departure']){
   fields.number.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();fields.number.blur();scheduleAuto()}});
   async function lookup(automatic=false){
     cancelAuto();
-    const number=normalizeFlight(fields.number.value.trim()),date=fields.date.value,key=requestKey();
+    const number=normalizeFlight(fields.number.value.trim()),date=fields.date.value,key=requestKey(),airport=airportInput();
     if(!number||!date||!(/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number))){if(!automatic)fields.status.textContent='Enter a valid flight number and local '+role.toLowerCase()+' date first.';return}
     if(active?.key===key||(automatic&&(lastAttempt===key||fields.time.value)))return;
     if(active)active.controller.abort();
     const controller=new AbortController(),id=++revision;active={key,controller,id};lastAttempt=key;clearOptions();
     fields.status.textContent='Searching flight and exact local date…';fields.button.disabled=true;
     try{
-      const response=await fetch('/studio/flight-lookup',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,date,role,airport:fields.airport.value.trim()}),signal:controller.signal});
+      const response=await fetch('/studio/flight-lookup',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,date,role,airport:airport.filter}),signal:controller.signal});
       const data=await response.json();
       if(id!==revision)return;
       if(!response.ok)throw new Error(data.error||'Flight lookup unavailable.');
-      const options=(Array.isArray(data.options)?data.options:[]).filter(item=>item&&normalizeFlight(String(item.number||''))===number&&item.date===date&&/^[A-Z]{3}$/.test(item.airport)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)&&(!fields.airport.value.trim()||fields.airport.value.trim().toUpperCase()===item.airport));
+      const options=(Array.isArray(data.options)?data.options:[]).filter(item=>item&&normalizeFlight(String(item.number||''))===number&&item.date===date&&/^[A-Z]{3}$/.test(item.airport)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)&&(!airport.allowed.length||airport.allowed.includes(item.airport)));
       if(!options.length){fields.status.textContent='No matching scheduled flight on this exact local date and airport. Check the flight number or enter ticket timing manually.';return}
-      if(options.length===1&&(!fields.time.value||fields.time.value===options[0].time)){apply(options[0]);return}
+      if(options.length===1&&!airport.unknown&&(!fields.time.value||fields.time.value===options[0].time)){apply(options[0]);return}
       fields.options.hidden=false;
       fields.status.textContent='Select the matching ticket sector (scheduled local times). Review the source after selecting.';
       for(const item of options){
