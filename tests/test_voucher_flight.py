@@ -312,7 +312,8 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     fill("itinerary",repeated.replace("Day 3. Nong Nooch Village Tour with Lunch\n",""))
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
-    assert "No service specified - confirm itinerary" in page.locator("#voucher").inner_text()
+    assert "No service specified" in page.locator("#voucher").inner_text()
+    assert "confirm itinerary" not in page.locator("#voucher").inner_text()
     fill("itinerary",repeated.replace("Day 1. Alcazar","Alcazar"))
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
@@ -367,9 +368,15 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
     assert page.locator("#voucher h4").count()==6
-    for phrase in ["09:30 AM","04:00 PM","10:00 AM","05:00 PM","11:00 AM","Book by own","8 Adults","inclusion to confirm"]:
+    for phrase in ["09:30 AM","04:00 PM","10:00 AM","11:00 AM","Book by own","8 Adults","Mahanakhon SkyWalk"]:
         assert phrase in page.locator("#voucher").inner_text(),phrase
-    assert page.pdf(format="A4").startswith(b"%PDF")
+    guest_text=page.locator("#voucher").inner_text()
+    for internal in ["Return:","03:30 PM","07:00 PM","05:00 PM","02:00 PM","confirm with supplier","inclusion to confirm","as supplied","To confirm:"]:
+        assert internal.lower() not in guest_text.lower(),internal
+    widths=page.locator('#voucher table[data-kind=land] th:first-child').evaluate_all("(xs)=>xs.map(x=>x.getBoundingClientRect().width)")
+    assert max(widths)-min(widths)<1,widths
+    assert "20 Dec 26" in guest_text and "25 Dec 26" in guest_text
+    assert page.pdf(path="voucher-layout-qa.pdf",format="A4",print_background=True).startswith(b"%PDF")
     assert not errors,errors
     browser.close()
 print("Flight exact date, sector, duplicate, cancellation, auth, no-key, UI stale-value, ambiguity, failure, manual fallback, combined activities and pickup/PDF checks passed")

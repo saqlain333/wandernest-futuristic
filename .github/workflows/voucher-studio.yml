@@ -81,3 +81,9 @@ jobs:
           PY
 
       - run: python tests/test_voucher_flight.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voucher-layout-qa
+          path: voucher-layout-qa.pdf
+          retention-days: 3
