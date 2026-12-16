@@ -448,7 +448,15 @@ async def lookup_tavily_flight(number, day, role, airport=""):
                 if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:
                     for item in payload.get("results",[])[:8]:
                         if isinstance(item,dict) and safe_url(item.get("url")):
-                            p=urlsplit(item["url"]); print("VOUCHER_FLIGHT_SOURCE "+str(p.hostname)+p.path[:160]+" lines="+str(len(clean_lines(item.get("raw_content") or item.get("content")))),flush=True)
+                            p=urlsplit(item["url"]); lines=clean_lines(item.get("raw_content") or item.get("content")); print("VOUCHER_FLIGHT_SOURCE "+str(p.hostname)+p.path[:160]+" lines="+str(len(lines)),flush=True)
+                            if p.path.lower().rstrip("/") in ("/flights/status-ai2356","/v2/flight-tracker/ai/2356"):
+                                selected=set()
+                                for i,line in enumerate(lines[:200]):
+                                    if re.search(r"Scheduled|15:10|18:35|Flight Arrival Times|Flight Departure Times|Dec 16|16-Dec|Check-in closes",line,re.I):
+                                        selected.update(range(max(0,i-3),min(len(lines),i+4)))
+                                # Fixed public flight pages only; redact URLs and cap the output.
+                                sample=[(i,re.sub(r"https?://\S+","[url]",lines[i])[:180]) for i in sorted(selected)[:75]]
+                                print("VOUCHER_FLIGHT_PUBLIC_FORMAT "+p.path+" "+repr(sample)[:7000],flush=True)
     except FlightLookupError:
         raise
     except (httpx.HTTPError,ValueError,TypeError):
