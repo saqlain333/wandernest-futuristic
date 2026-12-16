@@ -114,7 +114,7 @@ for(const role of ['Arrival','Departure']){
     if(active?.key===key||(automatic&&(lastAttempt===key||fields.time.value)))return;
     if(active)active.controller.abort();
     const controller=new AbortController(),id=++revision;active={key,controller,id};lastAttempt=key;clearOptions();
-    fields.status.textContent='Searching flight and exact local date…';fields.button.disabled=true;
+    fields.status.textContent='';fields.button.disabled=true;const loadingTimer=setTimeout(()=>{if(id===revision)fields.status.textContent='Looking up scheduled flight…'},300);let timedOut=false;const timeoutTimer=setTimeout(()=>{timedOut=true;controller.abort()},50000);
     try{
       const response=await fetch('/studio/flight-lookup',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({number,date,role,airport:airport.filter}),signal:controller.signal});
       const data=await response.json();
@@ -131,8 +131,8 @@ for(const role of ['Arrival','Departure']){
         button.onclick=()=>apply(item);fields.options.append(button);
       }
     }catch(error){
-      if(id===revision&&error.name!=='AbortError')fields.status.textContent=error.message||'Lookup unavailable. Enter ticket details manually.';
-    }finally{if(active?.id===id){active=null;fields.button.disabled=false}}
+      if(id===revision){if(timedOut)fields.status.textContent='Flight lookup timed out. Retry or enter ticket details manually.';else if(error.name!=='AbortError')fields.status.textContent=error.message||'Lookup unavailable. Enter ticket details manually.';}
+    }finally{clearTimeout(loadingTimer);clearTimeout(timeoutTimer);if(active?.id===id){active=null;fields.button.disabled=false}}
   }
   fields.button.addEventListener('click',()=>lookup(false));
 }
@@ -226,10 +226,10 @@ async function prepareItinerary(){
  // Simple lists run against the local activity database; prose or mixed labels go through the AI extractor.
  const needsAI=/\b(?:then|after that|next day|on the day|on the Day|we arrive|we will|pehle|phir|agle din|uske baad|followed by|on arrival|check(?:ing)? out|arrival at)\b/i.test(cleaned)||cleaned.split('\n').some(l=>l.length>115)||/(?:^|\n)\s*Day\s*\d+/i.test(cleaned);
  if(!needsAI)return arrangeActivities();
- normalizationBusy=true;status.textContent='AI is organizing the supplied services and pickup times…';
+ normalizationBusy=true;status.textContent='';const normalizationTimer=setTimeout(()=>{status.textContent='Organizing services and pickup times…'},300);
  $('smart-arrange').disabled=true;
  try{
-  const resp=await fetch('/studio/normalize-itinerary',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:original,days:total})});
+  const resp=await fetch('/studio/normalize-itinerary',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:original,days:total}),signal:AbortSignal.timeout(90000)});
   const data=await resp.json();
   if(t.value!==original){status.textContent='Itinerary changed. Arrange again.';return false}
   if(!resp.ok||!Array.isArray(data.lines)||!data.lines.length){status.textContent=data.error||'AI normalization unavailable. Original text preserved.';return false}
@@ -243,7 +243,7 @@ async function prepareItinerary(){
   status.textContent='AI-organized draft. Check every service and timing before issuing.';
   return true;
  }catch{status.textContent='AI normalization unavailable. Original text preserved.';return false}
- finally{normalizationBusy=false;$('smart-arrange').disabled=false;}
+ finally{clearTimeout(normalizationTimer);normalizationBusy=false;$('smart-arrange').disabled=false;}
 }
 $('smart-arrange').onclick=async()=>{$('voucher').hidden=true;$('actions').hidden=true;await prepareItinerary()};$('editor').addEventListener('input',e=>{if(e.target.closest('#hotels')||/^(flight[0-5]|arrival|departure)$/.test(e.target.name))scheduleChanged();else{$('voucher').hidden=true;$('actions').hidden=true;}});function addHotel(){const row=document.createElement('div');row.className='grid';for(const [name,type] of [['Hotel','text'],['Check-in','date'],['Check-out','date'],['Room category','text'],['Meal plan','text'],['City (recommended)','text']]){const l=document.createElement('label');l.textContent=name;const i=document.createElement('input');i.type=type;i.required=['Hotel','Check-in','Check-out'].includes(name);l.append(i);row.append(l)}const b=document.createElement('button');b.type='button';b.textContent='Remove hotel';b.onclick=()=>{row.remove();scheduleChanged()};row.append(b);$('hotels').append(row)}$('add').onclick=()=>{addHotel();scheduleChanged()};addHotel();
 function bookingDate(value){
