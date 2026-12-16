@@ -40,3 +40,34 @@ textarea{color:#fff;line-height:1.6}
 }
 
 @media screen and (max-width:760px){.glass{backdrop-filter:blur(4px) saturate(115%);-webkit-backdrop-filter:blur(4px) saturate(115%)}}
+
+/* Site-wide glass navigation. Scoped to screen so voucher and itinerary printing is unchanged. */
+@media screen {
+.wn-site-header,.wn-compact-header{box-sizing:border-box;width:min(94%,1320px);max-width:calc(100% - 16px);margin:16px auto;padding:12px 16px;align-items:center;gap:12px;border:1px solid #e0eee85c;border-radius:24px!important;background:linear-gradient(135deg,#173c42d9,#173c42a6)!important;box-shadow:inset 0 1px 1px #ffffff32,0 8px 24px #08272b26;color:#fff}
+.wn-site-header{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) auto;justify-content:space-between}
+.wn-site-header .wn-brand,.wn-compact-header .wn-brand{min-width:0;max-width:100%;display:flex;align-items:center}
+.wn-site-header .wn-logo,.wn-compact-header .wn-logo{width:200px;max-width:100%;height:auto;display:block}
+.wn-site-header>nav.wn-nav{display:flex;flex-wrap:wrap;align-items:stretch;justify-content:center;width:100%;gap:6px;min-width:0;order:0}
+.wn-site-header>nav.wn-nav>a,.wn-nav-button,.wn-site-header>.wn-nav-cta,footer a[href^="https://wa.me/"]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;border:1px solid #dcebe671;border-radius:14px;background:#ffffff16;color:#fff;text-decoration:none;text-align:center;line-height:1.25;font-size:13px;font-weight:600;text-shadow:none;transition:background-color .18s,border-color .18s}
+.wn-site-header>nav.wn-nav>a[aria-current=page]{border-color:#e9cfa2;background:#e9cfa22e;color:#fff5dd}
+.wn-site-header>nav.wn-nav>a:hover,.wn-nav-button:hover,footer a[href^="https://wa.me/"]:hover{background:#ffffff2b;border-color:#e9cfa2}
+.wn-site-header>.wn-nav-cta,.wn-site-header>button.wn-nav-cta#open{background:#e9ddc2;color:#173c42;border:1px solid #e9cfa2;border-radius:14px;min-height:44px;font-size:13px;font-weight:700;padding:8px 12px;white-space:nowrap;text-shadow:none}
+.wn-site-header>.wn-nav-cta:hover{background:#fff1d9}
+.wn-compact-header{display:flex;justify-content:space-between;flex-wrap:wrap}
+.wn-compact-header .wn-nav-button{max-width:100%}
+a.wa[aria-label="Contact WanderNest on WhatsApp"]{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:54px;height:54px;box-sizing:border-box;display:grid;place-items:center;padding:0;margin:0;border-radius:50%;background:linear-gradient(145deg,#315b60e8,#12363de8);color:#fff;border:1px solid #e9cfa28c;box-shadow:inset 0 1px 1px #ffffff40,0 5px 18px #001d2840;z-index:6;text-decoration:none}
+a.wa[aria-label="Contact WanderNest on WhatsApp"] svg{display:block;width:28px;height:28px}
+.wn-destination-overview footer{padding:0 64px 22px 8px;line-height:1.4}
+@media(max-width:900px){
+.wn-site-header{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px;max-width:100%}
+.wn-site-header>.wn-nav-cta{grid-column:2;grid-row:1}
+.wn-site-header>nav.wn-nav{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wn-site-header>nav.wn-nav>a{padding:6px 5px;font-size:12px}
+.wn-site-header>nav.wn-nav>a:last-child{grid-column:2}
+.wn-site-header .wn-logo,.wn-compact-header .wn-logo{width:170px}
+.wn-compact-header{padding:12px}
+.wn-compact-header .wn-nav-button{font-size:12px;padding:8px 10px}
+}
+@media(max-width:350px){.wn-site-header>nav.wn-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.wn-site-header>nav.wn-nav>a:last-child{grid-column:1/-1}.wn-site-header .wn-logo{width:140px}.wn-site-header>.wn-nav-cta,.wn-site-header>button.wn-nav-cta#open{font-size:12px;padding:8px}}
+}
+@media screen and (prefers-reduced-motion:reduce){.wn-site-header>nav.wn-nav>a,.wn-nav-button,.wn-site-header>.wn-nav-cta{transition:none}}
