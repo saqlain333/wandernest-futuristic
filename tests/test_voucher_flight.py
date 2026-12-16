@@ -114,6 +114,35 @@ assert tavily_matches(search_result(trip_text.replace("Check-in closes at 2026-1
 assert tavily_matches(search_result(flightstats_text.replace("16-Dec-2026","15-Dec-2026",1)),"AI2356","2026-12-16","Arrival")[0]["departure"]["date"]=="2026-12-15"
 bad=search_result();bad["results"].append({"url":source,"raw_content":flightstats_text.replace("18:35 IST","19:35 IST")})
 assert len(tavily_matches(bad,"AI2356","2026-12-16","Arrival"))==2
+# Current FlightStats detail layout, with explicitly dated scheduled gate times.
+detail_source="https://www.flightstats.com/v2/flight-details/AI/2356"
+detail_text="""# (AI) Air India 2356 Flight Details
+Scheduled
+## Departure
+## BKK
+Bangkok Suvarnabhumi International Airport, TH
+Flight Gate Times
+16-Dec-2026
+Scheduled
+#### 15:10
+Estimated
+15:10
+Flight Runway Times
+## Arrival
+## DEL
+Delhi Indira Gandhi International Airport, IN
+Flight Gate Times
+16-Dec-2026
+Scheduled
+#### 18:35
+Estimated
+18:26
+"""
+detail_payload={"results":[{"url":detail_source,"raw_content":detail_text}]}
+detail=tavily_matches(detail_payload,"AI2356","2026-12-16","Arrival","DEL")
+assert len(detail)==1 and detail[0]["time"]=="18:35"
+assert not tavily_matches(detail_payload,"AI2356","2026-12-17","Arrival","DEL")
+assert not tavily_matches(detail_payload,"AI2356","2026-12-16","Arrival","BKK")
 free={"account":{"current_plan":"Researcher","plan_usage":10,"plan_limit":1000,"paygo_usage":0,"paygo_limit":0},"key":{"usage":10,"limit":1000}}
 assert free_allowance(free)
 null_free=deepcopy(free);null_free["account"]["paygo_limit"]=None;assert free_allowance(null_free)

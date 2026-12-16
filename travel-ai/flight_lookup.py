@@ -222,6 +222,46 @@ def flightstats_rows(lines, url, number):
     return [{"number":number,"departure":dep,"arrival":arr,"status":status_text(lines[:di]),"source_url":url}]
 
 
+def flightstats_detail_rows(lines, url, number):
+    """FlightStats flight-details pages label gate times separately for each sector."""
+    path = urlsplit(url).path
+    m = re.fullmatch(r"/v2/flight-details/([A-Z0-9]{2,3})/(\d{1,4}[A-Z]?)/?", path, re.I)
+    if not m or (m[1]+m[2]).upper() != number:
+        return []
+    # Require a matching page heading (not just the requested URL).
+    heading = next((i for i,l in enumerate(lines[:35]) if re.search(r"\b"+re.escape(m[2])+r"\s+Flight Details\b",l,re.I)), -1)
+    if heading < 0:
+        return []
+    def part(label, start):
+        idx = next((i for i in range(start,len(lines)) if lines[i].lower()==label), -1)
+        if idx < 0:
+            return None, -1
+        end = next((i for i in range(idx+1,len(lines)) if lines[i].lower() in ("departure","arrival")),len(lines))
+        section=lines[idx+1:min(end,idx+45)]
+        code=next((l for l in section[:5] if re.fullmatch(r"[A-Z]{3}",l)),"")
+        g=next((i for i,l in enumerate(section) if l.lower()=="flight gate times"),-1)
+        if not code or g<0 or len(section)<g+4:
+            return None,idx
+        day=dated(section[g+1])
+        time=clock(section[g+3]) if section[g+2].lower()=="scheduled" else ""
+        return ({"airport":code,"date":day,"time":time} if day and time else None),idx
+    dep,di=part("departure",heading+1)
+    if not dep:
+        return []
+    arr,ai=part("arrival",di+1)
+    if not arr:
+        return []
+    # Do not infer dates from page titles, estimates, or runway times.
+    header=lines[heading:di]
+    status=status_text(header)
+    if any(re.search(r"\b(?:cancelled|canceled|diverted)\b",l,re.I) for l in header):
+        status="diverted" if any(re.search(r"\bdiverted\b",l,re.I) for l in header) else "cancelled"
+    return [{"number":number,"departure":dep,"arrival":arr,"status":status,"source_url":url}]
+    
+def flightstats_any_rows(lines,url,number):
+    return flightstats_rows(lines,url,number) or flightstats_detail_rows(lines,url,number)
+
+
 def trip_rows(lines, url, number):
     # Trip.com cards expose Scheduled: HH:MM, Mon D for both sectors. Only use a
     # card when an ISO check-in date on that same card anchors the departure year.
@@ -276,7 +316,7 @@ def tavily_matches(payload, number, day, role, airport=""):
         if not url:
             continue
         host=urlsplit(url).hostname
-        parser=flightstats_rows if host in {"flightstats.com","www.flightstats.com"} else trip_rows if host=="trip.com" or host.endswith(".trip.com") else None
+        parser=flightstats_any_rows if host in {"flightstats.com","www.flightstats.com"} else trip_rows if host=="trip.com" or host.endswith(".trip.com") else None
         if parser is None:
             continue
         # Prefer full extracted content. Never use a generated search answer.
@@ -334,8 +374,7 @@ async def lookup_tavily_flight(number, day, role, airport=""):
         _web_calls.append(now)
     # A single low-cost Basic Search. Exact local arrival may depart the prior day.
     requested=date.fromisoformat(day)
-    dates=[day] if role=="Departure" else [day,(requested-timedelta(days=1)).isoformat()]
-    query=f"Flight {number} {' or '.join(dates)} {role.lower()} local scheduled time airport flight status"+(f" {airport}" if airport else "")+" FlightStats Trip.com"
+    query=f"Flight {number} {requested.strftime('%d %b %Y')} ({day}) {role.lower()} scheduled gate time flight status"+(f" {airport}" if airport else "")+" FlightStats Trip.com"+(f" (departure may be {(requested-timedelta(days=1)).isoformat()})" if role=="Arrival" else "")
     try:
         async with httpx.AsyncClient(timeout=25,follow_redirects=False) as client:
             headers={"Authorization":"Bearer "+key}
@@ -347,7 +386,14 @@ async def lookup_tavily_flight(number, day, role, airport=""):
             if response.status_code in (401,402,403,429,432,433):
                 raise FlightLookupError(503,"Free web search unavailable or quota exhausted. Enter ticket timing.")
             response.raise_for_status()
-            results=tavily_matches(response.json(),number,day,role,airport)
+            payload=response.json()
+            results=tavily_matches(payload,number,day,role,airport)
+            if not results and os.getenv("VOUCHER_FLIGHT_SMOKE_UNTIL","").isdigit() and number=="AI2356":
+                import time
+                if 0 < int(os.environ["VOUCHER_FLIGHT_SMOKE_UNTIL"])-time.time() <= 900:
+                    for item in payload.get("results",[])[:8]:
+                        if isinstance(item,dict) and safe_url(item.get("url")):
+                            p=urlsplit(item["url"]); print("VOUCHER_FLIGHT_SOURCE "+str(p.hostname)+p.path[:160]+" lines="+str(len(clean_lines(item.get("raw_content") or item.get("content")))),flush=True)
     except FlightLookupError:
         raise
     except (httpx.HTTPError,ValueError,TypeError):
