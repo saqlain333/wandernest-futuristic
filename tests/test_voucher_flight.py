@@ -179,7 +179,7 @@ with sync_playwright() as p:
     page.route("https://testserver/studio/flight-lookup",respond)
     page.goto("https://testserver/studio")
     def fill(name,value): page.locator('[name="'+name+'"]').fill(value)
-    for name,value in {"guest":"Sample Guest","destination":"Thailand","pax":"2 Adults","reference":"TEST-01","arrival":"2027-01-02","departure":"2027-01-05","flight0":"6E123","flight1":"BKK","arrivalTransferMinutes":"120"}.items(): fill(name,value)
+    for name,value in {"guest":"Sample Guest","destination":"Thailand","pax":"2 Adults","reference":"TEST-01","arrival":"2027-01-02","departure":"2027-01-05","flight0":"6E123","flight1":"BKK"}.items(): fill(name,value)
     page.locator("#lookup-Arrival").click()
     page.wait_for_function("document.querySelector('[name=flight2]').value==='10:30'")
     assert "AeroDataBox" in page.locator("#lookup-Arrival-status").inner_text()
@@ -194,16 +194,20 @@ with sync_playwright() as p:
     assert page.locator("[name=flight2]").input_value()=="10:30"
     for i,value in enumerate(["Sample Pattaya Hotel","2027-01-02","2027-01-05","Deluxe","Breakfast","Pattaya"]):
         page.locator("#hotels input").nth(i).fill(value)
-    fill("flight3","6E456"); fill("flight4","BKK"); fill("flight5","14:00"); fill("departureTransferMinutes","120")
+    fill("flight3","6E456"); fill("flight4","BKK"); fill("flight5","14:00")
     fill("itinerary","Coral Island\nAlcazar")
     page.locator("#smart-arrange").click()
     draft=page.locator("[name=itinerary]").input_value()
     assert any("Coral Island" in line and "Alcazar" in line for line in draft.splitlines()),draft
-    assert "Suggested pickup: 09:00 local" in draft,draft
+    assert "Suggested pickup: 08:30 local" in draft,draft
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
-    assert "09:00 local" in page.locator("#voucher").inner_text()
+    assert "08:30 local" in page.locator("#voucher").inner_text()
     assert "AeroDataBox" not in page.locator("#voucher").inner_text()
+    assert page.locator("[name=arrivalTransferMinutes], [name=departureTransferMinutes]").count()==0
+    assert "transfer duration" not in page.locator("#voucher").inner_text().lower()
+    assert page.evaluate("routeEstimate(\'BKK\', [\'Sample Hotel\', \'\', \'\', \'\', \'\', \'Pattaya\'])") == 150
+    assert page.evaluate("routeEstimate(\'XXX\', [\'Sample Hotel\', \'\', \'\', \'\', \'\', \'Pattaya\'])") is None
     assert page.pdf(format="A4").startswith(b"%PDF")
     assert not errors,errors
     page.unroute("https://testserver/studio/flight-lookup")
