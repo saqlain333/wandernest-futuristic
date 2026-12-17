@@ -176,7 +176,10 @@ def calculate(job, catalogue, today=None):
         if line.day>job.nights+1 or (s.basis=='Room/night' and last>job.nights):
             issues.append('Outside trip dates')
         if line.rateId and line.rateId not in rates:
-            issues.append('Re-select missing rate')
+            rows.append(dict(amount=None,detail='Select a current rate',included=False,
+                             issues=['Re-select missing rate'],category=line.category,currency=line.currency,
+                             day=line.day,name=name,net=None))
+            continue
         if isinstance(s,Rate) and s.region!=job.region and not (
                 job.region in THAI_REGIONS and s.region in THAI_REGIONS):
             issues.append('Wrong destination')

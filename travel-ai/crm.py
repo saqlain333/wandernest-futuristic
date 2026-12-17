@@ -1,5 +1,6 @@
 """Admin-only CRM routes. Keep the portal's existing session boundary."""
 import asyncio
+from hashlib import sha256
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -15,7 +16,7 @@ from pydantic import ValidationError
 
 from crm_store import Store, Conflict, TooLarge
 from crm_pricing import Job, Rate, calculate, uid
-from crm_rates import parse_rates, CURRENCY, REGIONS
+from crm_rates import HKT, parse_rates, CURRENCY, REGIONS
 from hotel_catalogue import HOTELS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -180,6 +181,18 @@ async def limited_body(request,maximum):
     return bytes(raw)
 
 
+def retire_initial_south_batch(state):
+    # Match the exact original catalogue IDs once. Later uploads may reuse IDs.
+    if state.get('retired_initial_south'):
+        return False
+    ids=sorted(r['id'] for r in state['rates'] if r['region']==HKT)
+    if sha256(''.join(ids).encode()).hexdigest()!='668f15f098bf33b644e31185ca40439e7ff72c50611870c51b7bb88cf34bbc7a':
+        return False
+    state['rates']=[r for r in state['rates'] if r['region']!=HKT]
+    state['retired_initial_south']=True
+    return True
+
+
 def crm_router(valid, storage=Store):
     @asynccontextmanager
     async def lifecycle(_app):
@@ -210,6 +223,9 @@ def crm_router(valid, storage=Store):
         async with lock:
             if fresh or 'state' not in cache or time.monotonic()-cache['time']>90:
                 state,rev=await storage().read()
+                if retire_initial_south_batch(state):
+                    rev=await storage().write(state,rev)
+                    logger.info('CRM retired original southern Thailand batch. Active rates %d',len(state['rates']))
                 cache.update(state=state,revision=rev,time=time.monotonic())
             return cache['state'],cache['revision']
 
