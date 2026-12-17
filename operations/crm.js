@@ -135,9 +135,9 @@ const countries=['Thailand','Bali','Vietnam','Cambodia'];
 const country=r=>routeNames.slice(1).includes(r)?'Thailand':r;
 const currency=r=>({Thailand:'THB',Bali:'IDR',Vietnam:'USD',Cambodia:'USD'})[country(r)];
 const cities={
-  Thailand:['Bangkok','Pattaya','Phuket','Krabi','Koh Samui','Chiang Mai','Chiang Rai','Hua Hin'],
-  Bali:['Kuta','Ubud','Seminyak','Nusa Dua','Sanur','Canggu'],
-  Vietnam:['Da Nang','Hanoi','Hoi An','Phu Quoc','Ho Chi Minh City','Sapa','Ha Long Bay'],
+  Thailand:['Bangkok','Pattaya','Phuket','Krabi','Koh Samui','Chiang Mai','Chiang Rai','Hua Hin','Khao Lak','Koh Phi Phi','Koh Lanta','Koh Tao'],
+  Bali:['Kuta','Ubud','Seminyak','Nusa Dua','Sanur','Canggu','Uluwatu','Jimbaran','Nusa Penida','Legian'],
+  Vietnam:['Da Nang','Hanoi','Hoi An','Phu Quoc','Ho Chi Minh City','Sapa','Ha Long Bay','Ninh Binh','Hue','Nha Trang','Da Lat','Can Tho'],
   Cambodia:['Siem Reap','Phnom Penh']
 };
 const routeText=j=>j.stops?.map(s=>s.city+' '+s.nights+'N').join(' → ')||j.region;
@@ -155,9 +155,14 @@ function routeEditor(){
   let region=country(j.region);
   let stops=structuredClone(j.stops?.length?j.stops:[{city:'',nights:j.nights}]);
   function draw(){
+    const choices=[...new Set([...cities[region],...Object.keys(db.hotels[region]||{})])];
     show('Plan route',`<div class="fields">
       <label class="wide">Destination<select name="country" ${j.lines.length?'disabled':''}>${options(countries,region)}</select></label>
-      <datalist id="citylist">${options(cities[region])}</datalist>
+      <div class="wide"><strong>${esc(region)} · Cities & areas</strong>
+        <small>Tap in travel order to add stops. Tap again for a return stay, or type any city below.</small>
+        <div class="actions blocktop">${choices.map((city,i)=>btn(city,'cityChoice',i)).join('')}</div>
+      </div>
+      <datalist id="citylist">${options(choices)}</datalist>
       ${stops.map((s,i)=>`<div class="wide stoprow">
         ${field('City '+(i+1),'city'+i,s.city,'text','','Choose or type','list="citylist" maxlength="60" required')}
         ${field('Nights','n'+i,s.nights,'number','','','required')}
@@ -192,11 +197,17 @@ function routeEditor(){
     };
     form.onclick=e=>{
       const b=e.target.closest('[data-act]');
-      if(!b||!['upStop','delStop','addStop'].includes(b.dataset.act))return;
+      if(!b||!['upStop','delStop','addStop','cityChoice'].includes(b.dataset.act))return;
       e.stopPropagation();read();
       const i=Number(b.dataset.id);
       if(b.dataset.act==='upStop')[stops[i-1],stops[i]]=[stops[i],stops[i-1]];
       if(b.dataset.act==='delStop')stops.splice(i,1);
+      if(b.dataset.act==='cityChoice'){
+        const empty=stops.find(s=>!s.city);
+        if(empty)empty.city=choices[i];
+        else if(stops.length<40)stops.push({city:choices[i],nights:1});
+        else return notify('Maximum 40 stays.');
+      }
       if(b.dataset.act==='addStop'){
         if(stops.length>=40)return notify('Maximum 40 stays.');
         stops.push({city:'',nights:1});
@@ -351,6 +362,7 @@ function editDraft({target:t}){
   }
   $('departure').textContent=dateStr(offset(draft.arrival,draft.nights));
   markChanged();
+  if(k==='region')routeEditor();
 }
 function markChanged(){
   dirty=true;$('dirty').textContent='Unsaved changes';calculate(false);
