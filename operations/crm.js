@@ -106,7 +106,7 @@ function home(tab,filter=''){
     ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
   const starters=`<div class="panel pad"><h3>Start a query</h3><small>Try 3 N Pattaya Coral Alcazar Noong Nooch 3 pax</small><div class="actions blocktop">${btn('Quick estimate','quick','','primary')}${btn('AI Costing','ai')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
   $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
-    btn('Reports','reports')+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
+    btn('Trip workflow','tripQueue')+btn('Reports','reports')+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
     (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
   if(filter)$('stage').value=filter;
   for(const k of ['find','dest','stage'])$(k).oninput=renderList;
@@ -300,7 +300,7 @@ function editor(){
     (locked?(['Approved','Sent','Confirmed'].includes(state)?btn('Guest PDF','quote',j.id,'primary','printer'):'')
     :btn('Save draft','save','','primary','check'));
   $('main').innerHTML=`<div class="row block">${btn(sections[view],'view',view,'subtle','arrow-left')}${statusTag(state)}<small id="dirty">${dirty?'Unsaved changes':''}</small></div>`+
-    heading(j.agent||'New enquiry',j.reference||'Trip costing',actions)+
+    heading(j.agent||'New enquiry',j.reference||'Trip costing',actions)+workflow(e)+
     `<div class="editor"><div>
     <section class="panel pad"><div class="pair"><h3>Enquiry details</h3>${locked?'':btn('Choose contact','attach')}</div><fieldset id="details" class="fields four" ${locked?'disabled':''}>
     ${field('Guest / agency','agent',j.agent,'text','two','Name required to save','maxlength="110"')}
@@ -432,11 +432,77 @@ function renderPrice(res){
      btn('Save draft','save','','full')+
      `<button type="button" class="primary full blocktop" data-act="approve" ${res.ready?'':'disabled'}>Review & approve ${icon('arrow-right')}</button>`;
 }
+const confirmedServices=e=>!!e.operations?.length&&e.operations.every(x=>x.status==='Confirmed');
+const costBasis=e=>e.actual||e.result.subtotal;
+const finalProfit=e=>booked(e)&&confirmedServices(e)&&e.actual&&
+  offset(e.job.arrival,e.job.nights)<=db.today&&Number(e.paid)===Number(e.result.selling)&&
+  e.supplierPaid!=null&&e.supplierPaid!==''&&Number(e.supplierPaid)===Number(e.actual)
+  ?Number(e.result.selling)-Number(e.job.tax||0)-Number(e.actual):null;
+function tripQueue(){
+  const groups=[
+    ['Enquiries & costing',active],
+    ['Quotation & follow-up',quoted],
+    ['Operations',e=>booked(e)&&!confirmedServices(e)],
+    ['Vouchers & settlement',e=>booked(e)&&confirmedServices(e)&&finalProfit(e)===null],
+    ['Final profit',e=>finalProfit(e)!==null]
+  ];
+  show('Trip workflow','<p>Open a record at its current step. Follow-ups due appear first.</p>'+
+    btn('New enquiry','queueStart','','primary')+btn('Profit report','reports')+
+    groups.map(([label,test])=>{
+      const entries=db.jobs.filter(test).sort((a,b)=>Number(!!due(b))-Number(!!due(a)));
+      return '<div class="rule"></div><h3>'+label+' · '+entries.length+'</h3>'+
+        entries.map(e=>'<div class="pair blocktop"><div><b>'+esc(e.job.agent)+'</b><small>'+
+          esc(e.job.reference+' · '+routeText(e.job))+'</small></div>'+
+          (due(e)?tag('Follow-up due','warn'):finalProfit(e)!==null?tag(fmt(finalProfit(e),e.job.base),'ok'):statusTag(e.status))+
+          btn('Open','historyOpen',e.job.id)+'</div>').join('');
+    }).join(''),null,'',true);
+}
+function workflow(e){
+  const steps=['Agent & query','Itinerary & rates','Costing & profit','Quotation','Follow-up','Booking','Operations','Voucher & payments','Final profit'];
+  const current=!e?1:active(e)?2:e.status==='Approved'?3:e.status==='Sent'?4:
+    booked(e)?finalProfit(e)!==null?8:confirmedServices(e)?7:6:-1;
+  if(current<0)return '';
+  return '<div class="row block" aria-label="Trip progress">'+steps.map((s,i)=>tag((i+1)+' · '+s,i===current?'blue':i<current?'ok':'')).join('')+'</div>';
+}
+async function updateWork(action,fields){
+  const id=draft.id;
+  await write({action,id,...fields});
+  openJob(id);notify('Record updated.');
+}
+function followUp(){
+  show('Quotation follow-up',field('Next contact','follow',draft.follow,'date')+
+    field('Internal note','note','','textarea','wide','Agent response or next action','maxlength="500"')+
+    '<small>Clear the date and add a note to finish follow-up. No message is sent.</small>',
+    f=>updateWork('followUp',f),'Save follow-up');
+}
+function operations(){
+  const e=jobEntry(),rows=e.result.rows;
+  show('Service operations',pair('Quoted net',fmt(e.result.subtotal,draft.base))+
+    rows.map((r,i)=>{
+      const op=e.operations?.[i]||{status:e.supplierStatus};
+      return '<div class="rule"></div><b>Day '+r.day+' · '+esc(r.name)+'</b><small>'+
+        esc(dateStr(offset(draft.arrival,r.day-1))+' · '+(draft.lines[i].supplier||r.category))+'</small><div class="fields">'+
+        select('Supplier status','s'+i,op.status,['Pending','Requested','Confirmed'])+
+        field('Internal reference','r'+i,op.ref,'text','','','maxlength="120"')+'</div>';
+    }).join('')+'<div class="rule"></div>'+
+    field('Actual total supplier cost ('+draft.base+')','actual',e.actual||'','number','','Leave blank until verified')+
+    '<small>Enter the full trip cost, including extras. Internal references stay off the guest voucher.</small>',
+    f=>updateWork('operations',{actual:f.actual,operations:rows.map((_,i)=>({status:f['s'+i],ref:f['r'+i]}))}),'Save operations',true);
+}
+async function voucher(){
+  const q=await request({action:'voucher',id:draft.id});
+  show('Guest voucher',quoteDoc(q,true)+'<div class="foot">'+btn('Print / Save PDF','print','','primary','printer')+'</div>',null,'',true);
+}
 function progress(e){
   const st=e.status;
   $('progress').innerHTML=`<div class="panel pad"><h3>${st==='Confirmed'?'Booking details':'Next steps'}</h3>
     ${st==='Confirmed'?`<div class="sums">${pair('Supplier',e.supplierStatus)+pair('Reference',e.bookingRef||'—')+pair('Received',fmt(e.paid,draft.base))+pair('Balance',fmt(e.result.selling-e.paid,draft.base))}</div>`:''}
-    <div class="row blocktop">${st==='Approved'?btn('Mark as sent','sent'):''}
+    ${booked(e)?pair('Supplier balance',e.supplierPaid==null||e.supplierPaid===''?'Unknown':fmt(costBasis(e)-e.supplierPaid,draft.base))+
+      pair('Final gross profit',finalProfit(e)===null?'Pending':fmt(finalProfit(e),draft.base))+
+      '<small>Final after departure, all services confirmed, actual cost recorded and balances settled.</small>':''}
+    <div class="row blocktop">${quoted(e)?btn('Follow-up','followUp'):''}
+    ${booked(e)?btn('Operations','operations','','primary')+(confirmedServices(e)?btn('Guest voucher','voucher'):''):''}
+    ${st==='Approved'?btn('Mark as sent','sent'):''}
     ${['Approved','Sent','Confirmed'].includes(st)?btn(st==='Confirmed'?'Record payment / update':'Confirm booking','booking','','primary'):''}
     ${['Closed','Cancelled'].includes(st)?'':btn(st==='Confirmed'?'Cancel booking':'Close enquiry','closeCase','','subtle danger')}</div>
     <ul class="steps">${e.history.map(([s,d])=>`<li>${pair(s,dateStr(d))}</li>`).join('')}</ul></div>`;
@@ -643,7 +709,7 @@ function approve(){
     <p class="hint blocktop">${esc(draft.terms)}</p><div class="blocktop">${check('I verified all prices, transfers, vehicle limits, hotel nights, applicable fees and guest-facing text. Lock this quote.','verify')}</div>`,
     f=>{if(!f.verify)throw Error('Review and confirm the offer first.');return save(true)},'Approve & lock');
 }
-function quoteDoc(q){
+function quoteDoc(q,isVoucher=false){
   const last=offset(q.arrival,q.nights);
   let days='';
   for(let day=1;day<=q.nights+1;day++){
@@ -652,10 +718,10 @@ function quoteDoc(q){
       <ul>${items.map(line=>`<li>${esc(line.text)}</li>`).join('')||'<li>At leisure</li>'}</ul></div>`;
   }
   return `<article class="printpage"><div class="printbrand">${document.querySelector('.logo').innerHTML}<div>Beyond Destinations</div></div>
-    <div class="pair"><h1>${esc(q.region)}</h1><b>${esc(q.reference)}</b></div>
-    ${q.route?`<b>${esc(q.route)}</b>`:''}<p class="blocktop">Prepared for <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
-    <small class="block">Issued ${dateStr(q.approved)}${q.expires?' · Valid through '+dateStr(q.expires):''}</small>
-    ${days}<div class="printtotal">${pair('Package total',fmt(q.total,q.base))}</div>
+    <div class="pair"><h1>${isVoucher?'Service voucher · ':''}${esc(q.region)}</h1><b>${esc(q.reference)}</b></div>
+    ${q.route?`<b>${esc(q.route)}</b>`:''}<p class="blocktop">${isVoucher?'Booking contact':'Prepared for'} <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
+    ${isVoucher?'<small>Confirmed services</small>':`<small class="block">Issued ${dateStr(q.approved)}${q.expires?' · Valid through '+dateStr(q.expires):''}</small>`}
+    ${days}${isVoucher?'':`<div class="printtotal">${pair('Package total',fmt(q.total,q.base))}</div>`}
     ${q.terms?`<h3>Trip notes</h3><p class="blocktop">${esc(q.terms)}</p>`:''}</article>`;
 }
 async function quote(id){
@@ -669,7 +735,8 @@ async function stage(status,extra={}){
 function booking(){
   const rec=jobEntry();
   show('Booking & payment',`<div class="block">${pair('Trip total',fmt(price.selling,draft.base))}</div><div class="fields">
-    ${field('Total received ('+draft.base+')','paid',rec.paid,'number')+select('Supplier','supplierStatus',rec.supplierStatus,['Pending','Requested','Confirmed'])}
+    ${field('Total received ('+draft.base+')','paid',rec.paid,'number')+ (rec.operations?.length?pair('Supplier · edit in Operations',rec.supplierStatus):select('Supplier','supplierStatus',rec.supplierStatus,['Pending','Requested','Confirmed']))}
+    ${pair('Supplier cost',fmt(costBasis(rec),draft.base))}
     ${field('Total paid to suppliers ('+draft.base+')','supplierPaid',rec.supplierPaid??'','number','wide','Leave blank if unknown')}
     ${field('Supplier confirmation / reference','bookingRef',rec.bookingRef,'text','wide')}
     <p class="hint wide">Record payments already received. This will not charge the guest.</p></div>`,
@@ -679,7 +746,8 @@ function booking(){
 
 function reports(){
   const groups=new Map();
-  for(const {job,result,paid,supplierPaid} of db.jobs.filter(booked)){
+  for(const e of db.jobs.filter(booked)){
+    const {job,result,paid,supplierPaid}=e;
     const region=country(job.region),cur=job.base,k=region+cur;
     if(!groups.has(k))groups.set(k,{region,cur,count:0,sales:0,profit:0,due:0,payable:0,unknown:0});
     const g=groups.get(k);
@@ -688,12 +756,15 @@ function reports(){
     g.profit+=Number(result.profit);
     g.due+=result.selling-paid;
     if(supplierPaid==null||supplierPaid==='')g.unknown++;
-    else g.payable+=result.subtotal-supplierPaid;
+    else g.payable+=costBasis(e)-supplierPaid;
   }
-  show('Booking report',`<p>Confirmed bookings grouped by destination and selling currency. Gross profit is the quoted markup. Supplier balances use the quoted net cost.</p>`+
+  show('Booking report',`<p>Confirmed bookings grouped by destination and selling currency. Gross profit is the quoted markup. Supplier balances use actual cost when recorded, otherwise quoted net.</p>`+
     makeTable(['Destination','Bookings','Sales','Gross profit','To collect','Supplier balance'],Array.from(groups.values(),g=>`<tr><td>${esc(g.region)}</td><td>${g.count}</td>
     <td>${fmt(g.sales,g.cur)}</td><td>${fmt(g.profit,g.cur)}</td><td>${fmt(g.due,g.cur)}</td>
-    <td>${g.unknown?esc(g.unknown+' payment records missing'):fmt(g.payable,g.cur)}</td></tr>`).join(''),'No confirmed bookings yet'),null,'',true);
+    <td>${g.unknown?esc(g.unknown+' payment records missing'):fmt(g.payable,g.cur)}</td></tr>`).join(''),'No confirmed bookings yet')+
+    '<h3>Final profit by booking</h3><p>Sales less taxes / fees and actual supplier costs. Pending until the trip ends, services are confirmed and both balances are settled.</p>'+
+    makeTable(['Reference','Agent','Actual cost','Final gross profit'],db.jobs.filter(booked).map(e=>
+      '<tr><td>'+esc(e.job.reference)+'</td><td>'+esc(e.job.agent)+'</td><td>'+(e.actual?fmt(e.actual,e.job.base):'Pending')+'</td><td>'+(finalProfit(e)===null?'Pending':fmt(finalProfit(e),e.job.base))+'</td></tr>').join(''),'No bookings'),null,'',true);
 }
 function guestMessage(q){
   return [q.reference+' · '+(q.route||q.region),dateStr(q.arrival)+' – '+dateStr(offset(q.arrival,q.nights)),
@@ -1077,7 +1148,8 @@ const commands={
   duplicate:id=>{if(!dirty||confirm('Duplicate the last saved version and discard unsaved changes?'))openJob(id,true)},
   save:()=>save(),
   approve,
-  booking,
+  booking,operations,followUp,voucher,tripQueue,
+  queueStart:()=>{closeModal();begin()},
   sent:()=>stage('Sent'),
   closeCase:()=>{if(confirm('Close this record and keep it in history?'))return stage(jobEntry().status==='Confirmed'?'Cancelled':'Closed')},
   quote,

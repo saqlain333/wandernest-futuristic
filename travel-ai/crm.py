@@ -121,6 +121,67 @@ def save_case(state,body,now):
     return job.id
 
 
+def work_items(item):
+    return item.get('operations') or [
+        {'status':item.get('supplierStatus','Pending'),'ref':''}
+        for row in item['result']['rows']]
+
+
+def update_work(state,body,now):
+    item=next((x for x in state['jobs'] if x['job']['id']==body.get('id')),None)
+    if not item:
+        raise Problem('Record missing.')
+    if body['action']=='followUp':
+        if item['status'] not in ('Approved','Sent'):
+            raise Problem('Follow up on an open quotation.')
+        when=str(body.get('follow',''))
+        if when:
+            try:
+                if datetime.strptime(when,'%Y-%m-%d').date().isoformat()!=when:
+                    raise ValueError()
+            except ValueError:
+                raise Problem('Invalid follow-up date.')
+        note=str(body.get('note','')).strip()
+        if len(note)>500 or not (note or when):
+            raise Problem('Enter a follow-up date or a short note.')
+        item['job']['follow']=when
+        event='Follow-up'+(' · '+when if when else ' complete')+(' · '+note if note else '')
+    else:
+        if item['status']!='Confirmed':
+            raise Problem('Confirm the booking first.')
+        rows=body.get('operations')
+        if not isinstance(rows,list) or not rows or len(rows)!=len(item['result']['rows']):
+            raise Problem('Review every booked service.')
+        ops=[]
+        for row in rows:
+            if not isinstance(row,dict) or row.get('status') not in ('Pending','Requested','Confirmed'):
+                raise Problem('Invalid service status.')
+            ref=str(row.get('ref','')).strip()
+            if len(ref)>120:
+                raise Problem('Shorten the service reference.')
+            ops.append(dict(status=row['status'],ref=ref))
+        statuses={x['status'] for x in ops}
+        supplier=next(iter(statuses)) if len(statuses)==1 else 'Requested'
+        actual=str(body.get('actual',''))
+        if actual and (not actual.isascii() or len(actual)>18 or not actual.replace('.','',1).isdigit()
+                       or len(actual.partition('.')[2])>2 or Decimal(actual)<Decimal(item.get('supplierPaid') or '0')):
+            raise Problem('Enter a valid actual cost covering supplier payments.')
+        if not actual and Decimal(item.get('supplierPaid') or '0')>Decimal(item['result']['subtotal']):
+            raise Problem('Actual cost required for these payments.')
+        item.update(operations=ops,supplierStatus=supplier,actual=actual)
+        event='Operations · '+str(sum(x['status']=='Confirmed' for x in ops))+'/'+str(len(ops))+' confirmed'
+    item['updated']=now.isoformat()
+    item['history'].append([event,item['updated']])
+
+
+def voucher_payload(item):
+    if item['status']!='Confirmed' or not item.get('operations') or any(
+            row['status']!='Confirmed' for row in item['operations']):
+        raise Problem('Confirm every service before issuing a voucher.')
+    q=quote_payload(item)
+    return {k:q[k] for k in ('agent','reference','region','route','arrival','nights','adults','children','infants','days')}
+
+
 def change_status(state,body,now):
     item=next((x for x in state['jobs'] if x['job']['id']==body['id']),None)
     if not item:
@@ -143,13 +204,17 @@ def change_status(state,body,now):
         settled=str(body.get('supplierPaid',item.get('supplierPaid','')))
         if settled and (len(settled)>18 or not settled.isascii() or
                         not settled.replace('.','',1).isdigit() or len(settled.partition('.')[2])>2
-                        or Decimal(settled)>Decimal(item['result']['subtotal'])):
-            raise Problem('Supplier payments must be between zero and the quoted net cost.')
+                        or Decimal(settled)>Decimal(item.get('actual') or item['result']['subtotal'])):
+            raise Problem('Supplier payments must be between zero and the recorded cost.')
         item['supplierPaid']=settled
-        supplier=body.get('supplierStatus','Pending')
+        supplier=body.get('supplierStatus',item.get('supplierStatus','Pending'))
+        if item.get('operations') and supplier!=item['supplierStatus']:
+            raise Problem('Update supplier status in Operations.')
         if supplier not in ('Pending','Requested','Confirmed'):
             raise Problem('Invalid confirmation state.')
         item.update(paid=payment,supplierStatus=supplier,bookingRef=str(body.get('bookingRef',''))[:150])
+    if stage=='Confirmed' and not item.get('operations'):
+        item['operations']=work_items(item)
     item.update(status=stage,updated=now.isoformat())
     item['history'].append([stage,item['updated']])
 
@@ -315,7 +380,7 @@ def crm_router(valid, storage=Store):
                 return failure('JSON required.',415)
             body=json.loads(await limited_body(request,1_600_000))
             action=body['action']
-            if action in ('saveAgent','calculate','quote','save','status','approveRates','importRates','editRate'):
+            if action in ('operations','followUp','voucher','saveAgent','calculate','quote','save','status','approveRates','importRates','editRate'):
                 request.state.operation=action
                 if action in ('save','status') and body.get('status') in ('Enquiry','Costing','Approved','Sent','Confirmed','Closed','Cancelled'):
                     request.state.operation+=' '+body['status']
@@ -325,17 +390,19 @@ def crm_router(valid, storage=Store):
             now=datetime.now(ZONE)
             if action=='calculate':
                 return reply(calculate(Job.model_validate(body['job']),state['rates'],now.date()))
-            if action=='quote':
+            if action in ('quote','voucher'):
                 entry=next((j for j in state['jobs'] if j['job']['id']==body['id']),None)
                 if not entry or entry['status'] not in ('Approved','Sent','Confirmed'):
                     raise Problem('This quote has not been approved.')
-                return reply(quote_payload(entry))
+                return reply(voucher_payload(entry) if action=='voucher' else quote_payload(entry))
             state=deepcopy(state)
             focus=None
             if action=='saveAgent':
                 focus=save_agent(state,body)
             elif action=='save':
                 focus=save_case(state,body,now)
+            elif action in ('operations','followUp'):
+                update_work(state,body,now)
             elif action=='status':
                 change_status(state,body,now)
             elif action in ('approveRates','importRates','editRate'):
