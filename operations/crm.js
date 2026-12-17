@@ -624,7 +624,7 @@ function approve(){
   const stays=draft.lines.filter(l=>l.category==='Hotel');
   const nights=new Set(stays.flatMap(l=>Array.from({length:l.nights},(_,i)=>l.day+i)));
   const reminder=stays.length&&nights.size<draft.nights?banner('Only '+nights.size+' of '+draft.nights+' nights have hotels. Verify this is an intentional partial stay.'):'';
-  show('Approve guest quotation',reminder+`<div class="sums">${pair('Guest / agent',draft.agent)+pair('Total selling price',fmt(price.selling,draft.base))}</div>
+  show('Approve guest quotation',transferWarning(draft.lines)+reminder+`<div class="sums">${pair('Guest / agent',draft.agent)+pair('Total selling price',fmt(price.selling,draft.base))}</div>
     <ol class="steps">${price.rows.slice().sort((a,b)=>a.day-b.day).map(r=>`<li>Day ${r.day} · ${esc(r.name)}</li>`).join('')}</ol>
     <p class="hint blocktop">${esc(draft.terms)}</p><div class="blocktop">${check('I verified all prices, transfers, vehicle limits, hotel nights, applicable fees and guest-facing text. Lock this quote.','verify')}</div>`,
     f=>{if(!f.verify)throw Error('Review and confirm the offer first.');return save(true)},'Approve & lock');
@@ -704,12 +704,25 @@ function pastePlan(f){
   }
   return {region:f.region,stops,services,adults:+f.adults,children:+f.children,infants:+f.infants};
 }
+function transferWarning(lines){
+  const counts=new Map();
+  for(const l of lines){
+    if(['Airport','Inter-hotel','Transfer'].includes(l.category)||/airport|intercity|inter.hotel|transfer|pick.up|pickup|drop.off/i.test(l.name)){
+      counts.set(l.day,(counts.get(l.day)||0)+1);
+    }
+  }
+  const days=[...counts].filter(([,n])=>n>1).map(([d])=>d);
+  return days.length?banner('Check transfers on day '+days.join(', ')+'. Count a direct airport–hotel ride once. Keep separate rides for flight drop and pickup.'):'';
+}
 function matchingRates(region,name){
   const tokens=s=>new Set(s.toLowerCase().match(/[\p{L}\d]{3,}/gu)?.filter(x=>!['and','the','with','from','for','suggested','pvt','sic','private','shared','tour','hotel'].includes(x))||[]);
   const words=tokens(name);
   return db.rates.filter(r=>country(r.region)===region).map(r=>{
     const keys=tokens(r.name+' '+r.city+' '+r.category);
+    if(/airport/i.test(name)&&r.category!=='Airport')return {r,score:0};
+    if(/intercity|inter.hotel/i.test(name)&&r.category==='Airport')return {r,score:0};
     const score=[...words].filter(w=>keys.has(w)).length;
+    if(score===1&&tokens(r.city).has([...words].find(w=>keys.has(w))))return {r,score:0};
     return {r,score};
   }).filter(x=>x.score).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.r);
 }
@@ -747,7 +760,7 @@ function reviewPlan(plan,values,ai){
   const choices=plan.services.map(x=>matchingRates(plan.region,x.name));
   show('Review itinerary',`<div class="pair"><b>${esc(routeText(plan))}</b>${btn('Edit request','backInput')}</div>
     <p>${plan.adults} adults · ${plan.children} children · ${plan.infants} infants</p>
-    <details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
+    ${transferWarning(plan.services)}<details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
     <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Suggested matches require your selection. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
     ${plan.services.map((x,i)=>`<div class="blocktop fields">
       ${field('Day','day'+i,x.day,'number','','','required')}

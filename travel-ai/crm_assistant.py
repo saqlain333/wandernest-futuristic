@@ -33,7 +33,13 @@ Use only the selected region. Preserve the requested cities in order, nights,
 pax, service inclusions, PVT/SIC, flight exclusions and days. Split each request
 into individually priceable services. Suggest logical days if unspecified.
 For a package suggest missing arrival, departure and intercity transfers,
-prefixing each inferred service with 'Suggested: '. Do not add a standalone
+prefixing each inferred service with 'Suggested: '. Arrival is ONE direct
+airport to first overnight city hotel ride. Departure is ONE direct last
+hotel to airport ride. Never split one ride into airport plus intercity
+unless an intermediate stop is requested. For Pattaya first use a single
+Bangkok airport to Pattaya hotel row, airport code to confirm if unspecified.
+On a domestic flight day keep drop and pickup separate. For attractions
+note ticket and transport inclusions to verify. Do not add a standalone
 guide unless requested. Do not add hotels to land-only requests.
 Exclude names, contact details, booking IDs, prices, monetary amounts and
 markup. Never issue a quote. If route or nights cannot be determined return {}."""
