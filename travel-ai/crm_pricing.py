@@ -98,6 +98,7 @@ class Agent(Record):
 
 class Job(Record):
     pendingDetails: bool = False
+    paxKnown: bool = False
     agentId: str = Field(default='',pattern='^([a-z0-9]{24})?$')
     enquiry: str = Field(default='',max_length=12000)
     source: str = Field(default='',max_length=40)

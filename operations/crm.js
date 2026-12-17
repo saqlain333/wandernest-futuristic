@@ -121,12 +121,13 @@ function renderList(){
   }).sort((a,b)=>b.updated.localeCompare(a.updated)).map(e=>{
     const j=e.job,res=e.result;
     return `<tr data-act="open" data-id="${j.id}"><td><b>${esc(j.agent)}</b><small>${esc(j.reference)} · ${esc(j.channel)}</small></td>
-      <td>${esc(routeText(j))}<small>${j.pendingDetails?'Details pending':(j.adults+j.children+j.infants)+' guests · '+j.nights+' nights'}</small></td>
+      <td>${esc(routeText(j))}<small>${j.pendingDetails?'Details pending':j.nights+' nights'}</small></td>
+      <td><b>${j.pendingDetails&&!j.paxKnown?'—':paxTotal(j)}</b></td>
       <td>${dateStr(j.arrival)}<small class="${due(e)?'late':''}">${view===2?esc(e.supplierStatus)+' supplier':j.follow?'Follow up '+dateStr(j.follow):''}</small></td>
       <td>${statusTag(e.status)}</td><td>${res.ready?fmt(res.selling,j.base):'Pending'}<small>${view===2?'Balance '+fmt(res.selling-e.paid,j.base):''}</small></td>
       <td>${mini('Open record','open',j.id,'chevron-right')}</td></tr>`;
   }).join('');
-  $('list').innerHTML=makeTable(['Guest / agent','Trip','Arrival','Stage','Selling price',''],rows,
+  $('list').innerHTML=makeTable(['Guest / agent','Trip','Pax','Arrival','Stage','Selling price',''],rows,
     db.jobs.length?'No matching records':view===0?'Choose an itinerary or add your first enquiry':'No records yet');
 }
 
@@ -281,7 +282,7 @@ function openJob(id,duplicate=false){
   const entry=db.jobs.find(e=>e.job.id===id);
   if(entry.job.pendingDetails&&active(entry)&&!duplicate){
     const j=entry.job;
-    intake(true,{...j,text:j.enquiry,existingId:j.id,mode:'AI Costing',adults:2,children:0,infants:0});
+    intake(true,{...j,text:j.enquiry,existingId:j.id,mode:'AI Costing',pax:j.paxKnown?paxTotal(j):'',children:j.paxKnown?j.children:'',infants:j.paxKnown?j.infants:''});
     return;
   }
   draft=structuredClone(entry.job);
@@ -313,7 +314,7 @@ function editor(){
     ${field('Arrival','arrival',j.arrival,'date','two')}
     ${field('Nights','nights',j.nights,'number','','',j.stops?.length?'readonly':'')}
     <label>Departure<span class="blocktop" id="departure">${dateStr(offset(j.arrival,j.nights))}</span></label>
-    ${field('Adults','adults',j.adults,'number')+field('Children','children',j.children,'number')+field('Infants','infants',j.infants,'number')+field('Child ages','ages',j.ages,'text','','e.g. 5, 8')}
+    ${field('Number of pax','pax',paxTotal(j),'number','','Total incl. infants','required')+field('Adults · auto','adults',j.adults,'number','','','readonly')+field('Children','children',j.children,'number')+field('Infants','infants',j.infants,'number')+field('Child ages','ages',j.ages,'text','','e.g. 5, 8')}
     <details class="wide" ${j.enquiry?'open':''}><summary>Original enquiry & transfer preferences</summary>
     <div class="fields blocktop">${select('Source','source',j.source||'',['',...sources])}${requestFields(j)}
     ${field('Internal request','enquiry',j.enquiry,'textarea','wide','','maxlength="12000" rows="4"')}</div></details>
@@ -351,6 +352,20 @@ function renderFx(){
 function editDraft({target:t}){
   const k=t.name;
   if(!k)return;
+  if(['pax','children','infants'].includes(k)){
+    const input=name=>$('details').querySelector('[name='+name+']');
+    const counts={pax:input('pax').value,children:input('children').value,infants:input('infants').value};
+    try{
+      const split=paxCounts(counts);
+      if(!split)throw Error('Enter Number of pax.');
+      Object.assign(draft,split);input('adults').value=split.adults;
+      markChanged();
+    }catch(err){
+      input('adults').value='';draft.adults=0;dirty=true;price=null;seq++;clearTimeout(timer);
+      $('totals').innerHTML='';$('review').innerHTML=banner(err.message);renderLines(null);
+    }
+    return;
+  }
   if(k==='agent'&&agentBy(draft.agentId)?.agency!==t.value)draft.agentId='';
   if(k.startsWith('fx_'))draft.fx[k.slice(3)]=t.value;
   else draft[k]=['nights','adults','children','infants'].includes(k)?Number(t.value):t.value;
@@ -695,6 +710,7 @@ function linesChanged(){
   renderLines(null);renderFx();markChanged();
 }
 async function save(approval=false){
+  if(!draft.adults)throw Error('Check Number of pax before saving.');
   const status=approval?'Approved':draft.lines.length?'Costing':'Enquiry';
   const {focus}=await write({action:'save',job:draft,status,confirmed:approval});
   openJob(focus);notify(approval?'Quotation approved. Guest PDF is ready to print.':'Saved to CRM.');
@@ -719,7 +735,7 @@ function quoteDoc(q,isVoucher=false){
   }
   return `<article class="printpage"><div class="printbrand">${document.querySelector('.logo').innerHTML}<div>Beyond Destinations</div></div>
     <div class="pair"><h1>${isVoucher?'Service voucher · ':''}${esc(q.region)}</h1><b>${esc(q.reference)}</b></div>
-    ${q.route?`<b>${esc(q.route)}</b>`:''}<p class="blocktop">${isVoucher?'Booking contact':'Prepared for'} <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
+    ${q.route?`<b>${esc(q.route)}</b>`:''}<p class="blocktop">${isVoucher?'Booking contact':'Prepared for'} <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${paxTotal(q)} pax · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
     ${isVoucher?'<small>Confirmed services</small>':`<small class="block">Issued ${dateStr(q.approved)}${q.expires?' · Valid through '+dateStr(q.expires):''}</small>`}
     ${days}${isVoucher?'':`<div class="printtotal">${pair('Package total',fmt(q.total,q.base))}</div>`}
     ${q.terms?`<h3>Trip notes</h3><p class="blocktop">${esc(q.terms)}</p>`:''}</article>`;
@@ -768,14 +784,29 @@ function reports(){
 }
 function guestMessage(q){
   return [q.reference+' · '+(q.route||q.region),dateStr(q.arrival)+' – '+dateStr(offset(q.arrival,q.nights)),
-    q.adults+' adults · '+q.children+' children · '+q.infants+' infants',
+    paxTotal(q)+' pax · '+q.adults+' adults · '+q.children+' children · '+q.infants+' infants',
     ...q.days.slice().sort((a,b)=>a.day-b.day).map(x=>'Day '+x.day+' · '+x.text),
     'Package total '+fmt(q.total,q.base),q.expires?'Valid through '+dateStr(q.expires):'',q.terms].filter(Boolean).join('\n');
 }
 
 // Only consume a fully understood short request. Leave richer itineraries intact.
+const paxTotal=j=>Number(j.adults)+Number(j.children)+Number(j.infants);
+function paxCounts(f,plan=null){
+  const count=(v,defaultValue)=>v===''||v==null?Number(defaultValue||0):Number(v);
+  const text=f.text||'';
+  const children=count(f.children,plan?.children??text.match(/\b(\d+)\s*(?:children|child|kids?|chd)\b/i)?.[1]);
+  const infants=count(f.infants,plan?.infants??text.match(/\b(\d+)\s*(?:infants?|inf)\b/i)?.[1]);
+  const explicit=text.match(/\b(\d+)\s*(?:pax|persons?|guests?)\b/i)?.[1];
+  const adultText=text.match(/\b(\d+)\s*(?:adults?|adt)\b/i)?.[1];
+  const total=count(f.pax,plan?paxTotal(plan):explicit??(adultText?Number(adultText)+children+infants:0));
+  if(!total&&!f.pax&&!explicit&&!adultText&&!plan)return null;
+  const adults=total-children-infants;
+  if(![adults,children,infants].every(n=>Number.isInteger(n)&&n>=0&&n<=500)||adults<1)
+    throw Error('Check Number of pax. Include children and infants and at least one adult. Max 500 per category.');
+  return {adults,children,infants};
+}
 function pattayaShort(f){
-  if(f.region!=='Thailand'||f.route?.trim()||+f.children||+f.infants||
+  if(f.region!=='Thailand'||f.route?.trim()||
     f.scope==='Include hotels'||['Shared (SIC)','Mixed'].includes(f.airportMode)||
     (f.tourMode&&f.tourMode!=='As requested'))return null;
   let text=f.text.toLowerCase().replace(/[,;:*+\n•]/g,' ').replace(/\s+/g,' ').trim();
@@ -795,8 +826,8 @@ function pattayaShort(f){
   const code=take(/\b(bkk|dmk|bangkok airport)\b(?: airport)?/);
   text=text.replace(/\b(?:thailand|only|without hotel|land only|and|please|costing|quote|for)\b/g,' ');
   if(text.trim()||!(coral||show||garden)||nights<=Number(!!coral)+Number(!!garden))return null;
-  if(!pax)throw Error('Add guest count to the request, e.g. 3 pax.');
-  const adults=Number(pax[1]);
+  if(!f.pax&&!pax)throw Error('Enter Number of pax or add 3 pax to the request.');
+  const adults=f.pax?Number(f.pax)-Number(f.children||0)-Number(f.infants||0):Number(pax[1]);
   if(!adults||adults>500)throw Error('Check guest count (1–500).');
   const airport=code?.[1]==='dmk'?'DMK':'BKK',services=[];
   const rides=!skip&&f.airportMode!=='Not required';
@@ -830,7 +861,7 @@ function pattayaShort(f){
 }
 function openPattaya(p,f){
   closeModal();start(1,false);attachContact(agentBy(f.agentId));
-  Object.assign(draft,detailsFrom(f),{region:'Thailand',base:'THB',adults:p.adults,nights:p.nights,
+  Object.assign(draft,detailsFrom(f),{region:'Thailand',base:'THB',adults:p.adults,children:+f.children||0,infants:+f.infants||0,nights:p.nights,
     stops:[{city:'Pattaya',nights:p.nights}],scope:scopes[1],airportMode:p.rides?transferModes[1]:transferModes[4],
     terms:'Hotels and flights excluded.',notes:'Quick estimate. Confirm dates, flight times, show availability, activity inclusions and pickup capacity.'+
       (p.rides?' Both '+p.airport+' rides use the airport pickup tariff.':' No airport transfers.')});
@@ -955,6 +986,9 @@ function intake(ai,f={}){
     ${select('Destination','region',f.region||'Thailand',countries)}
     ${select('Received via','source',f.source||'WhatsApp',sources)}
     ${field('Arrival','arrival',f.arrival,'date')+field('Follow-up','follow',f.follow,'date')}
+    ${field('Number of pax','pax',f.pax??'','number','wide','Total guests, including children and infants')}
+    ${field('Children','children',f.children??'','number','','Optional')+field('Infants','infants',f.infants??'','number','','Optional')}
+    <small class="wide" id="paxHelp">Your total overrides the query. Leave blank to use the itinerary count.</small>
     ${requestFields(f)}
     <label class="wide">Import itinerary PDF<input id="queryFile" type="file" accept=".pdf,application/pdf"></label>
     <small class="wide" id="fileStatus">Text PDFs up to 4 MB · 30 pages. The original file is discarded. Paste text for scanned pages.</small>
@@ -962,7 +996,7 @@ function intake(ai,f={}){
     ${select('03 · Costing method','mode',mode,['AI Costing','Paste Itinerary','Manual Costing'],'wide')}
     <div class="wide fields" id="localPlan">
     ${field('Route in travel order','route',f.route,'text','wide','Bangkok 2N, Phuket 3N')}
-    ${field('Adults','adults',f.adults??2,'number')+field('Children','children',f.children??0,'number')+field('Infants','infants',f.infants??0,'number')}
+
     <small class="wide" id="localTip"></small></div>
     <p id="aiTip" class="wide hint">Check PDF text before sending. Remove names, contacts, IDs and rates. Groq receives the request, destination and transfer preferences. Include cities, nights and guest counts.</p></div>`,
     async values=>{
@@ -972,6 +1006,11 @@ function intake(ai,f={}){
       if(values.text.length>12000)throw Error('Trim the itinerary to 12,000 characters.');
       const manual=values.mode==='Manual Costing',useAI=values.mode==='AI Costing';
       if(!manual&&!values.text.trim())throw Error('Paste a request or import a PDF.');
+      const counts=paxCounts(values);
+      if(counts){
+        Object.assign(values,counts);
+        values.pax=paxTotal(counts);
+      }else if(!useAI)throw Error('Enter Number of pax or include it in the query.');
       if(!manual){
         const quick=pattayaShort(values);
         if(quick){openPattaya(quick,values);return}
@@ -987,9 +1026,10 @@ function intake(ai,f={}){
       form.dataset.pending='1';
       try{
         if(useAI)$('error').textContent='Preparing itinerary…';
-        const text=values.text+'\nPreferences for this query only: Airport transfers '+values.airportMode+', hotel transfers '+values.hotelMode+', sightseeing transfers '+values.tourMode+', package '+values.scope+'. Respect explicit exclusions.';
+        const text=values.text+(counts?'\nConfirmed counts override request: '+counts.adults+' adults, '+counts.children+' children, '+counts.infants+' infants.':'')+'\nPreferences for this query only: Airport transfers '+values.airportMode+', hotel transfers '+values.hotelMode+', sightseeing transfers '+values.tourMode+', package '+values.scope+'. Respect explicit exclusions.';
         const plan=useAI?await request({text,region:values.region},null,'plan'):pastePlan(values);
         if(form!==$('modalForm')||!$('dialog').open)return;
+        Object.assign(plan,counts||paxCounts(values,plan));
         reviewPlan(plan,values,useAI);
       }catch(e){if(form===$('modalForm')&&$('dialog').open)notify(e.message)}
       finally{delete form.dataset.pending}
@@ -1007,6 +1047,14 @@ function intake(ai,f={}){
     submit.textContent=ai?'Send to AI & review':m==='Manual Costing'?'Open costing':'Calculate & review';
   }
   form.elements.mode.onchange=toggle;toggle();
+  function previewPax(){
+    const help=$('paxHelp');
+    try{
+      const v=Object.fromEntries(new FormData(form)),n=paxCounts(v);
+      help.textContent=n?(v.pax?'Using box total':'From query')+' · '+paxTotal(n)+' pax · '+n.adults+' adults · '+n.children+' children · '+n.infants+' infants':'Enter total guests including children and infants, or include pax in the request.';
+    }catch(err){help.textContent=err.message}
+  }
+  form.oninput=previewPax;previewPax();
   if(a)form.querySelector('.foot').insertAdjacentHTML('afterbegin',btn('Save enquiry only','leadOnly'));
   if(a)form.querySelector('[data-act=leadOnly]').onclick=async e=>{
     e.stopPropagation();
@@ -1016,6 +1064,8 @@ function intake(ai,f={}){
     try{
       const job={id:f.existingId||uid(),agentId:a.id,agent:a.agency,contact:a.phone||a.email,channel:a.channel,
         ...detailsFrom(v),region:v.region,base:currency(v.region),pendingDetails:true};
+      const split=paxCounts(v);
+      if(split)Object.assign(job,split,{paxKnown:true});
       await write({action:'save',job,status:'Enquiry'});
       home(0);notify('Enquiry saved. Open it to prepare costing.');
     }catch(err){notify(err.message)}
@@ -1032,7 +1082,7 @@ function intake(ai,f={}){
       const data=await res.json();
       if(form!==$('modalForm'))return;
       if(!res.ok)throw Error(data.error||'PDF unavailable');
-      area.value=data.text;form.elements.source.value='PDF';
+      area.value=data.text;form.elements.source.value='PDF';previewPax();
       $('fileStatus').textContent=data.pages+' pages · '+data.text.length+' characters. '+(data.empty.length?'No text on pages '+data.empty.join(', ')+'. ':'')+(data.text.length>12000?'Trim to 12,000 characters. ':'')+'Review before sending.';
       $('error').textContent='';
     }catch(err){if(form===$('modalForm'))$('fileStatus').textContent=err.message}
@@ -1058,7 +1108,7 @@ function reviewPlan(plan,values,ai){
   });
   show('Review itinerary',`<div class="pair"><b>${esc(routeText(plan))}</b>${btn('Edit request','backInput')}</div>
     <small>${esc([agentBy(values.agentId)?.agency,values.scope,values.airportMode&&'Airport · '+values.airportMode,values.hotelMode&&'Hotel · '+values.hotelMode,values.tourMode&&'Tours · '+values.tourMode].filter(Boolean).join(' / '))}</small>
-    <p>${plan.adults} adults · ${plan.children} children · ${plan.infants} infants</p>
+    <p>${paxTotal(plan)} pax · ${plan.adults} adults · ${plan.children} children · ${plan.infants} infants</p>
     ${transferWarning(plan.services)}<details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
     <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Only unique, date-valid approved exact matches are preselected. Review all choices. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
     ${plan.services.map((x,i)=>`<div class="blocktop fields">
