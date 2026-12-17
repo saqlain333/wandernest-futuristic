@@ -104,7 +104,7 @@ function home(tab,filter=''){
   const list=`<section class="panel"><div class="toolbar"><h2>${['Enquiry list','Guest quotations','Booking register'][tab]}</h2>
     ${search('find','Search name or ref') }${ctrl('All destinations','dest',db.regions)}
     ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
-  const starters=`<div class="panel pad"><h3>Start a query</h3><div class="actions blocktop">${btn('AI Costing','ai','','primary')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
+  const starters=`<div class="panel pad"><h3>Start a query</h3><small>Try 3 N Pattaya Coral Alcazar Noong Nooch 3 pax</small><div class="actions blocktop">${btn('Quick estimate','quick','','primary')}${btn('AI Costing','ai')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
   $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
     btn('Reports','reports')+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
     (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
@@ -417,7 +417,11 @@ function renderLines(res){
 function renderPrice(res){
   const j=draft,c=j.base;
   renderLines(res);
-  $('totals').innerHTML=`<div class="scores"><small>${res.ready?'Selling price':'Draft selling price'}</small>
+  const estimate=!locked&&j.markup===''&&res.paying>0&&res.rows.length>0&&!res.rows.some(x=>x.amount===null);
+  $('totals').innerHTML=estimate?`<div class="scores"><small>Estimated net · before markup</small>
+    <div class="price">${fmt(res.subtotal,c)}</div><small>${fmt(Number(res.subtotal)/res.paying,c)} per paying guest · ${res.paying} paying</small></div>`+
+    `<div class="pad sums">${Object.entries(res.categories).map(([name,v])=>pair(name,fmt(v,c))).join('')}<small>Review rates and enter markup for selling price.</small></div>`:
+    `<div class="scores"><small>${res.ready?'Selling price':'Draft selling price'}</small>
     <div class="price">${fmt(res.selling,c)}</div><small>${fmt(res.perPax,c)} per paying guest · ${res.paying} paying</small></div>
     <div class="pad sums">${Object.entries(res.categories).map(([name,v])=>pair(name,fmt(v,c))).join('')}<div class="rule"></div>
     ${pair(res.rows.some(x=>x.amount===null)?'Known subtotal':'Net cost',fmt(res.subtotal,c))}${pair('Gross profit',fmt(res.profit,c))}
@@ -698,6 +702,71 @@ function guestMessage(q){
     'Package total '+fmt(q.total,q.base),q.expires?'Valid through '+dateStr(q.expires):'',q.terms].filter(Boolean).join('\n');
 }
 
+// Only consume a fully understood short request. Leave richer itineraries intact.
+function pattayaShort(f){
+  if(f.region!=='Thailand'||f.route?.trim()||+f.children||+f.infants||
+    f.scope==='Include hotels'||['Shared (SIC)','Mixed'].includes(f.airportMode)||
+    (f.tourMode&&f.tourMode!=='As requested'))return null;
+  let text=f.text.toLowerCase().replace(/[,;:*+\n•]/g,' ').replace(/\s+/g,' ').trim();
+  function take(re){
+    const m=text.match(re);
+    if(m)text=text.replace(re,' ').replace(/\s+/g,' ');
+    return m;
+  }
+  if(!take(/\bpattaya\b/))return null;
+  const nights=Number(take(/\b(\d{1,3})\s*(?:n|nts|nights?)\b/)?.[1]);
+  if(!nights||nights>365)return null;
+  const pax=take(/\b(\d{1,3})\s*(?:pax|adults?|persons?)\b/);
+  const coral=take(/\bcoral(?: island)?(?: tour)?(?: sic)?\b/);
+  const show=take(/\balcazar(?: show)?(?: (vip|normal))?\b/);
+  const garden=take(/\bno+ng\s*no+ch(?: garden| village)?(?: with show)?(?: (?:with )?tram(?: ride)?)?\b/);
+  const skip=take(/\b(?:no|without) airport transfers?\b/);
+  const code=take(/\b(bkk|dmk|bangkok airport)\b(?: airport)?/);
+  text=text.replace(/\b(?:thailand|only|without hotel|land only|and|please|costing|quote|for)\b/g,' ');
+  if(text.trim()||!(coral||show||garden)||nights<=Number(!!coral)+Number(!!garden))return null;
+  if(!pax)throw Error('Add guest count to the request, e.g. 3 pax.');
+  const adults=Number(pax[1]);
+  if(!adults||adults>500)throw Error('Check guest count (1–500).');
+  const airport=code?.[1]==='dmk'?'DMK':'BKK',services=[];
+  const rides=!skip&&f.airportMode!=='Not required';
+  function add(day,name,category,basis,key){
+    const date=offset(f.arrival,day-1);
+    const options=db.rates.filter(r=>country(r.region)==='Thailand'&&r.city==='Pattaya'&&
+      r.category===category&&r.basis===basis&&r.name.trim().toUpperCase().replace(/\s+/g,' ')===key&&
+      (!date||((!r.start||r.start<=date)&&(!r.end||r.end>=date))));
+    const valid=options.filter(r=>r.approved&&date&&r.start&&r.end);
+    const pool=valid.length?valid:options;
+    services.push({day,name,category,basis,rate:pool.length===1?pool[0]:null});
+  }
+  const ride=(day,label)=>add(day,label,'Airport','Vehicle',airport+' AIRPORT TO PATTAYA HOTEL');
+  if(rides)ride(1,airport+' Airport → Pattaya hotel');
+  function visit(day,label,key){
+    add(day,label,'Activity','Person',key);
+    add(day,label+' · private pickup and drop','Transfer','Unit',key+' · PRIVATE PICKUP AND DROP');
+  }
+  if(show){
+    const tier=show[1]==='vip'?'VIP':'Normal';
+    visit(1,'Alcazar Show · '+tier,'ALCAZAR '+tier.toUpperCase()+' PATTAYA');
+  }
+  if(coral)add(2,'Coral Island · SIC','Activity','Person','CORAL SIC');
+  if(garden){
+    const tram=garden[0].includes('tram');
+    visit(coral?3:2,'Nong Nooch · show & Indian lunch'+(tram?' + tram':''),
+      'NONG NOOCH GARDEN WITH SHOW WITH INDIAN LUNCH '+(tram?'+ TRAM RIDE':'PATTAYA'));
+  }
+  if(rides)ride(nights+1,'Pattaya hotel → '+airport+' Airport');
+  return {adults,nights,services,rides,airport};
+}
+function openPattaya(p,f){
+  closeModal();start(1,false);attachContact(agentBy(f.agentId));
+  Object.assign(draft,detailsFrom(f),{region:'Thailand',base:'THB',adults:p.adults,nights:p.nights,
+    stops:[{city:'Pattaya',nights:p.nights}],scope:scopes[1],airportMode:p.rides?transferModes[1]:transferModes[4],
+    terms:'Hotels and flights excluded.',notes:'Quick estimate. Confirm dates, flight times, show availability, activity inclusions and pickup capacity.'+
+      (p.rides?' Both '+p.airport+' rides use the airport pickup tariff.':' No airport transfers.')});
+  draft.lines=p.services.map(({rate,day,name,category,basis})=>rate?fromRate(rate,day,name):
+    {...blankLine(day),name,category,basis,city:'Pattaya'});
+  dirty=true;editor();
+}
 function pastePlan(f){
   const stops=f.route.split(/[,;\n→]+/).filter(s=>s.trim()).map(s=>{
     const m=s.trim().match(/^(.+?)\s+(\d{1,3})\s*(?:n|nights?)?$/i);
@@ -832,6 +901,10 @@ function intake(ai,f={}){
       if(values.text.length>12000)throw Error('Trim the itinerary to 12,000 characters.');
       const manual=values.mode==='Manual Costing',useAI=values.mode==='AI Costing';
       if(!manual&&!values.text.trim())throw Error('Paste a request or import a PDF.');
+      if(!manual){
+        const quick=pattayaShort(values);
+        if(quick){openPattaya(quick,values);return}
+      }
       if(manual){
         const stops=values.route.trim()?pastePlan({...values,text:''}).stops:[];
         const nights=stops.reduce((n,s)=>n+s.nights,0);
@@ -859,12 +932,12 @@ function intake(ai,f={}){
   function toggle(){
     const m=form.elements.mode.value,ai=m==='AI Costing';
     $('localPlan').style.display=ai?'none':'grid';$('aiTip').hidden=!ai;
-    $('localTip').textContent=m==='Manual Costing'?'Leave route blank for the city picker.':'One service per line. Day headers set the day for lines below.';
-    submit.textContent=ai?'Send to AI & review':m==='Manual Costing'?'Open costing':'Review services';
+    $('localTip').textContent=m==='Manual Costing'?'Leave route blank for the city picker.':'Try “3 N Pattaya Coral Alcazar Noong Nooch 3 pax” with route blank. Other trips use route and one service per line.';
+    submit.textContent=ai?'Send to AI & review':m==='Manual Costing'?'Open costing':'Calculate & review';
   }
   form.elements.mode.onchange=toggle;toggle();
-  form.querySelector('.foot').insertAdjacentHTML('afterbegin',btn('Save enquiry only','leadOnly'));
-  form.querySelector('[data-act=leadOnly]').onclick=async e=>{
+  if(a)form.querySelector('.foot').insertAdjacentHTML('afterbegin',btn('Save enquiry only','leadOnly'));
+  if(a)form.querySelector('[data-act=leadOnly]').onclick=async e=>{
     e.stopPropagation();
     if(form.dataset.pending||writer||!a||!form.reportValidity())return;
     const v=Object.fromEntries(new FormData(form));
@@ -983,6 +1056,7 @@ const commands={
   attach:()=>begin('attach'),
   pdf:()=>begin('pdf'),
   ai:()=>begin('ai'),
+  quick:()=>intake(false,{source:'WhatsApp'}),
   paste:()=>begin('paste'),
   manualStart:()=>begin('manual'),
   backInput:()=>intake(lastInput.ai,lastInput.values),

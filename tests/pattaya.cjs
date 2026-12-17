@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync('operations/crm.js','utf8').split('document.addEventListener')[0];
+vm.runInNewContext(source+`
+const pickup={id:'pickup',region:'Thailand',city:'Pattaya',category:'Airport',basis:'Vehicle',name:'BKK Airport TO PATTAYA HOTEL'};
+db={rates:[pickup,{...pickup,id:'drop',name:'PATTAYA HOTEL TO BKK Airport'}]};
+const parse=(text,extra={})=>pattayaShort({region:'Thailand',text,...extra});
+const query='3 n pattaya coral alcazar noong nooch 3 pax';
+const p=parse(query);
+assert.equal(p.adults,3);
+assert.equal(p.nights,3);
+assert.equal(p.services.map(s=>s.day).join(','),'1,1,1,2,3,3,4');
+assert.equal(p.services[0].rate.id,'pickup');
+assert.equal(p.services.at(-1).rate.id,'pickup');
+assert.match(p.services.at(-1).name,/Pattaya hotel → BKK/);
+assert.equal(parse('Pattaya 3N Coral Island, Alcazar VIP, Nong Nooch 5 adults DMK').services[0].rate,null);
+assert.equal(parse(query+' no airport transfers').services.length,5);
+assert.equal(parse(query+' + 2N Bangkok'),null);
+assert.equal(parse(query+' 2 children'),null);
+assert.equal(parse(query,{region:'Bali'}),null);
+assert.equal(parse(query,{route:'Phuket 2N'}),null);
+assert.throws(()=>parse('3n Pattaya coral'),/pax/);
+db.rates.push({...pickup,id:'other'});
+assert.equal(parse(query).services[0].rate,null);
+`,{assert});
