@@ -54,6 +54,7 @@ def quote_payload(entry):
     job=entry['job']
     return {**{k:job[k] for k in ('agent','reference','region','arrival','nights','adults','children',
                                    'infants','base','terms','expires')},
+            'route':' → '.join(f"{stop['city']} {stop['nights']}N" for stop in job.get('stops',[])),
             'total':entry['result']['selling'],'approved':entry['approvedOn'],
             'days':[{'day':row['day'],'text':row['name']+(
                 ' · '+line['occupancy']+' · '+str(line['qty'])+' room(s), '+str(line['nights'])+' night(s)'

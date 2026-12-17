@@ -189,3 +189,9 @@ body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 #shell,dialog,#notice,dialog::backdrop{display:none!important}
 #paper{display:block}.printpage{padding:0;font-size:11pt}
 }
+.stoprow{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:8px;align-items:end}
+.stoprow button{padding:8px 10px}
+.line[draggable=true]{cursor:grab}
+.dayhead,.actions.blocktop{flex-wrap:wrap}
+.dayhead b,.two b{overflow-wrap:anywhere}
+@media(max-width:520px){.stoprow{grid-template-columns:minmax(0,1fr) 72px}.stoprow .row{grid-column:1/-1}}

@@ -9,7 +9,8 @@ from xml.etree import ElementTree as ET
 BALI = 'Bali'
 BKK = 'Bangkok & Pattaya'
 HKT = 'Phuket & Krabi'
-REGIONS = (BALI, BKK, HKT)
+THAI_REGIONS = (BKK, HKT, 'Thailand')
+REGIONS = (BALI, *THAI_REGIONS, 'Vietnam', 'Cambodia')
 
 
 def read_workbook(raw):
@@ -60,7 +61,7 @@ def read_workbook(raw):
             result[name] = rows
         return result
 
-KINDS = ('Airport','Inter-hotel','Disposal','Transfer','Activity','Meal','Hotel','Other')
+KINDS = ('Airport','Inter-hotel','Disposal','Transfer','Activity','Meal','Hotel','Flight','Guide','Other')
 BASES = ('Vehicle','Person','Room/night','Unit')
 CURRENCY = ('IDR','THB','INR','USD','EUR','AED','VND','HKD','LKR','MOP','AZN')
 

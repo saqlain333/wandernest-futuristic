@@ -20,6 +20,27 @@ def trip(*lines,region=BALI,**kwargs):
 
 
 class Pricing(unittest.TestCase):
+    def test_mixed_thailand_route(self):
+        rates=[Rate(region=r,approved=True,name=name,basis='Unit',currency='INR',rate='100',
+                    start='2026-01-01',end='2026-12-31').model_dump()
+               for r,name in [(BKK,'Bangkok departure'),(HKT,'Phuket arrival')]]
+        j=trip(*(Line(rateId=r['id'],day=3) for r in rates),
+               Line(day=3,category='Flight',basis='Person',currency='INR',rate='50',name='Flight'),
+               region='Thailand',stops=[dict(city='Bangkok',nights=2),dict(city='Phuket',nights=3)])
+        state=dict(jobs=[],rates=rates)
+        save_case(state,dict(job=j.model_dump(),status='Approved',confirmed=True),NOW)
+        doc=quote_payload(state['jobs'][0])
+        self.assertEqual(doc['route'],'Bangkok 2N → Phuket 3N')
+        self.assertEqual(doc['total'],'330.00')
+        self.assertEqual(len(doc['days']),3)
+        j.region=BKK
+        self.assertTrue(calculate(j,rates,TODAY)['ready'])
+        j.region='Vietnam'
+        self.assertFalse(calculate(j,rates,TODAY)['ready'])
+        j.region='Thailand'
+        j.nights=4
+        self.assertFalse(calculate(j,rates,TODAY)['ready'])
+
     def test_disposal_applies_only_on_matching_day(self):
         vehicle=Line(day=2,category='Disposal',basis='Vehicle',name='Tour',currency='INR',capacity=3,rate='111')
         transfer=Line(day=2,category='Inter-hotel',basis='Unit',name='Hotel move',currency='INR',rate='13')

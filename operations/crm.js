@@ -25,7 +25,7 @@ const heading = (title,sub,buttons='')=>`<div class="heading"><div><h1>${esc(tit
 const pair=(k,v)=>`<div class="pair"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
 const makeTable=(heads,rows,empty='Nothing here yet')=>`<div class="scroll"><table><thead><tr>${heads.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${heads.length}" class="empty">${icon('inbox')}<strong>${esc(empty)}</strong></td></tr>`}</tbody></table></div>`;
 const sections=['Enquiries','Quotations','Bookings','Supplier rates'];
-const kinds=['Airport','Inter-hotel','Disposal','Transfer','Activity','Meal','Hotel','Other'];
+const kinds=['Airport','Inter-hotel','Disposal','Transfer','Activity','Meal','Hotel','Flight','Guide','Other'];
 const bases=['Vehicle','Person','Room/night','Unit'];
 const types=['inbox','file-text','calendar-check','book-open'];
 const routeNames=['Bali','Bangkok & Pattaya','Phuket & Krabi'];
@@ -117,11 +117,11 @@ function renderList(){
   const rows=db.jobs.filter(e=>{
     const j=e.job;
     const stageMatch=s==='All stages'?[active,quoted,booked][view](e):s==='All records'||(s==='Follow-ups due'?due(e):s===e.status);
-    return stageMatch&&(region==='All destinations'||region===j.region)&&[j.reference,j.contact,j.agent,e.bookingRef].join(' ').toLowerCase().includes(q);
+    return stageMatch&&(region==='All destinations'||region===j.region||country(j.region)===region)&&[j.reference,j.contact,j.agent,e.bookingRef].join(' ').toLowerCase().includes(q);
   }).sort((a,b)=>b.updated.localeCompare(a.updated)).map(e=>{
     const j=e.job,res=e.result;
     return `<tr data-act="open" data-id="${j.id}"><td><b>${esc(j.agent)}</b><small>${esc(j.reference)} · ${esc(j.channel)}</small></td>
-      <td>${esc(j.region)}<small>${j.adults+j.children+j.infants} guests · ${j.nights} nights</small></td>
+      <td>${esc(routeText(j))}<small>${j.adults+j.children+j.infants} guests · ${j.nights} nights</small></td>
       <td>${dateStr(j.arrival)}<small class="${due(e)?'late':''}">${view===2?esc(e.supplierStatus)+' supplier':j.follow?'Follow up '+dateStr(j.follow):''}</small></td>
       <td>${statusTag(e.status)}</td><td>${res.ready?fmt(res.selling,j.base):'Pending'}<small>${view===2?'Balance '+fmt(res.selling-e.paid,j.base):''}</small></td>
       <td>${mini('Open record','open',j.id,'chevron-right')}</td></tr>`;
@@ -130,6 +130,104 @@ function renderList(){
     db.jobs.length?'No matching records':view===0?'Choose an itinerary or add your first enquiry':'No records yet');
 }
 
+
+const countries=['Thailand','Bali','Vietnam','Cambodia'];
+const country=r=>routeNames.slice(1).includes(r)?'Thailand':r;
+const currency=r=>({Thailand:'THB',Bali:'IDR',Vietnam:'USD',Cambodia:'USD'})[country(r)];
+const cities={
+  Thailand:['Bangkok','Pattaya','Phuket','Krabi','Koh Samui','Chiang Mai','Chiang Rai','Hua Hin'],
+  Bali:['Kuta','Ubud','Seminyak','Nusa Dua','Sanur','Canggu'],
+  Vietnam:['Da Nang','Hanoi','Hoi An','Phu Quoc','Ho Chi Minh City','Sapa','Ha Long Bay'],
+  Cambodia:['Siem Reap','Phnom Penh']
+};
+const routeText=j=>j.stops?.map(s=>s.city+' '+s.nights+'N').join(' → ')||j.region;
+function stays(j){
+  let day=1;
+  return (j.stops||[]).map(s=>{
+    const start=day;
+    day+=s.nights;
+    return {...s,start,end:day};
+  });
+}
+const dayRoute=(j,d)=>stays(j).filter(s=>s.start<=d&&d<=s.end).map(s=>s.city).join(' → ');
+function routeEditor(){
+  const j=draft;
+  let region=country(j.region);
+  let stops=structuredClone(j.stops?.length?j.stops:[{city:'',nights:j.nights}]);
+  function draw(){
+    show('Plan route',`<div class="fields">
+      <label class="wide">Destination<select name="country" ${j.lines.length?'disabled':''}>${options(countries,region)}</select></label>
+      <datalist id="citylist">${options(cities[region])}</datalist>
+      ${stops.map((s,i)=>`<div class="wide stoprow">
+        ${field('City '+(i+1),'city'+i,s.city,'text','','Choose or type','list="citylist" maxlength="60" required')}
+        ${field('Nights','n'+i,s.nights,'number','','','required')}
+        <div class="row">${i?btn('↑','upStop',i):''}${stops.length>1?btn('×','delStop',i):''}</div></div>`).join('')}
+      <div class="wide pair">${btn('Add city','addStop','','','plus')}<strong id="routeTotal"></strong></div>
+      <small class="wide">Cities are in travel order. Services stay on their current days. Review hotels, airport transfers and flights after changing the route.</small></div>`,()=>{
+        read();
+        if(stops.some(s=>!s.city||!Number.isInteger(s.nights)||s.nights<1)||total()>365)throw Error('Enter a city and whole nights per stay, up to 365 nights total.');
+        if(country(j.region)!==region){
+          if(j.lines.length)throw Error('Remove existing services before switching country.');
+          Object.assign(j,{base:currency(region),fx:{},markup:'',tax:'',terms:''});
+        }
+        Object.assign(j,{region,stops,nights:total()});
+        closeModal();dirty=true;editor();
+      },'Apply route');
+    const form=$('modalForm');
+    function total(){return stops.reduce((n,s)=>n+s.nights,0)}
+    function read(){
+      stops.forEach((s,i)=>{
+        s.city=form.elements['city'+i].value.trim();
+        s.nights=Number(form.elements['n'+i].value);
+      });
+      $('routeTotal').textContent=total()+' nights';
+    }
+    $('routeTotal').textContent=total()+' nights';
+    form.oninput=e=>{
+      read();
+      if(e.target.name==='country'){
+        region=e.target.value;
+        stops=[{city:'',nights:j.nights}];draw();
+      }
+    };
+    form.onclick=e=>{
+      const b=e.target.closest('[data-act]');
+      if(!b||!['upStop','delStop','addStop'].includes(b.dataset.act))return;
+      e.stopPropagation();read();
+      const i=Number(b.dataset.id);
+      if(b.dataset.act==='upStop')[stops[i-1],stops[i]]=[stops[i],stops[i-1]];
+      if(b.dataset.act==='delStop')stops.splice(i,1);
+      if(b.dataset.act==='addStop'){
+        if(stops.length>=40)return notify('Maximum 40 stays.');
+        stops.push({city:'',nights:1});
+      }
+      draw();
+    };
+  }
+  draw();
+}
+function moveService(i,day){
+  if(!draft||locked||writer||!draft.lines[i]||!Number.isInteger(day)||day<1||day>draft.nights+1)return;
+  draft.lines[i].day=day;
+  linesChanged();
+}
+function bindMoves(){
+  let moving=null;
+  const box=$('itinerary');
+  box.ondragstart=e=>{
+    const line=e.target.closest('[data-line]');
+    if(!line||locked)return;
+    moving=Number(line.dataset.line);
+    e.dataTransfer.setData('text/plain',String(moving));
+  };
+  box.ondragover=e=>{if(moving!==null&&e.target.closest('[data-day]'))e.preventDefault()};
+  box.ondrop=e=>{
+    const target=e.target.closest('[data-day]');
+    if(moving===null||!target)return;
+    e.preventDefault();moveService(moving,Number(target.dataset.day));moving=null;
+  };
+  box.ondragend=()=>{moving=null};
+}
 
 const templates=[
   [[1,'kuta','DPS airport → Kuta hotel · Private arrival'],
@@ -145,7 +243,7 @@ const templates=[
   [[1,'hkt','Phuket airport → Patong hotel · Arrival'],[2,'phi','Phi Phi speedboat tour · Shared with lunch and park fee'],
    [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail, park fee excluded'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
 ];
-const blankLine=(day=1)=>({day,qty:1,nights:1,category:'Activity',basis:'Person',name:'',rate:'',child:'',infant:'',currency:draft.region==='Bali'?'IDR':'THB',capacity:0,vehicle:'',label:'',city:'',supplier:'',rateId:'',separate:false,occupancy:''});
+const blankLine=(day=1)=>({day,qty:1,nights:1,category:'Activity',basis:'Person',name:'',rate:'',child:'',infant:'',currency:currency(draft.region),capacity:0,vehicle:'',label:'',city:'',supplier:'',rateId:'',separate:false,occupancy:''});
 const getRate=id=>db.rates.find(x=>x.id===id);
 function fromRate(r,day,label=''){
   const {name,child,infant,basis,category,supplier,currency,rate,city}=r;
@@ -154,6 +252,7 @@ function fromRate(r,day,label=''){
 }
 function start(n,useTemplate=true){
   draft={id:uid(),reference:'',agent:'',contact:'',channel:'B2B',notes:'',follow:'',arrival:'',nights:initialNights[n],adults:2,children:0,infants:0,ages:'',
+    stops:useTemplate?[[['Kuta',3],['Ubud',2]],[['Pattaya',2],['Bangkok',2]],[['Phuket',3],['Krabi',2]]][n].map(([city,nights])=>({city,nights})):[],
     region:db.regions[n],base:n===0?'IDR':'THB',fx:{},markup:'',mode:'Percent',tax:'',expires:'',terms:'',lines:[]};
   if(useTemplate){
     for(const [day,slot,label] of templates[n]){
@@ -163,12 +262,14 @@ function start(n,useTemplate=true){
     }
     draft.terms=['Accommodation and flights excluded. Day 5 at leisure.','Accommodation and flights excluded.','Accommodation, flights and Krabi national park fees excluded. Days 3 and 4 have no sightseeing.'][n];
   }
+  draft.region=country(draft.region);
   locked=false;dirty=useTemplate;editor();
 }
 const jobEntry=()=>db.jobs.find(x=>x.job.id===draft?.id);
 function openJob(id,duplicate=false){
   const entry=db.jobs.find(e=>e.job.id===id);
   draft=structuredClone(entry.job);
+  if(duplicate||active(entry))draft.region=country(draft.region);
   locked=!duplicate&&!active(entry);
   dirty=duplicate;
   if(duplicate)Object.assign(draft,{id:uid(),reference:'',expires:'',follow:''});
@@ -188,16 +289,19 @@ function editor(){
     <section class="panel pad"><h3>Enquiry details</h3><fieldset id="details" class="fields four" ${locked?'disabled':''}>
     ${field('Guest / agency','agent',j.agent,'text','two','Name required to save','maxlength="110"')}
     ${field('Phone or email','contact',j.contact,'text','two','Contact details')}
-    ${select('Destination','region',j.region,db.regions,'two') }
+    ${select('Destination','region',country(j.region),countries,'two')}
+    <div class="two"><small>City route</small><b>${esc(j.stops?.length?routeText(j):'')}</b> ${locked?'':btn(j.stops?.length?'Edit route':'Plan route','route')}</div>
     ${select('Business','channel',j.channel,['B2B','B2C'])}
     ${field('Follow-up','follow',j.follow,'date')}
     ${field('Arrival','arrival',j.arrival,'date','two')}
-    ${field('Nights','nights',j.nights,'number')}
+    ${field('Nights','nights',j.nights,'number','','',j.stops?.length?'readonly':'')}
     <label>Departure<span class="blocktop" id="departure">${dateStr(offset(j.arrival,j.nights))}</span></label>
     ${field('Adults','adults',j.adults,'number')+field('Children','children',j.children,'number')+field('Infants','infants',j.infants,'number')+field('Child ages','ages',j.ages,'text','','e.g. 5, 8')}
     ${field('Internal notes','notes',j.notes,'textarea','wide','Requirements, hotel preferences or follow-up notes')}
     </fieldset></section>
     <div class="triphead"><h2>Day-wise costing</h2><div class="actions">${locked?'':btn('Hotel','hotel','','','hotel')+btn('Add service','service',1,'primary','plus')}</div></div>
+    ${locked?'':`<small>Drag services between days or edit their day number. Add airport transfers and flights separately.</small>
+      <div class="actions blocktop">${stays(j).map((s,i)=>btn(s.city+' hotel · '+s.nights+'N','stay',i,'','hotel')).join('')}${btn('Add flight','flight','','','plane')}</div>`}
     <div id="itinerary"></div>
     <section class="panel pad"><h3>Guest quotation</h3><fieldset class="fields" id="terms" ${locked?'disabled':''}>
     ${field('Offer valid until','expires',j.expires,'date')}
@@ -212,8 +316,9 @@ function editor(){
     ${field('Total tax / fees in selling currency','tax',j.tax,'number','wide','Optional')}
     </fieldset><div class="rule"></div><div id="review"></div></div></section>
     <div id="progress"></div></div></div>`;
-  $('details').querySelector('[name=region]').disabled=locked||!!j.lines.length;
+  $('details').querySelector('[name=region]').disabled=locked||!!j.lines.length||!!j.stops?.length;
   if(!locked)for(const id of ['details','pricing','terms'])$(id).oninput=editDraft;
+  bindMoves();
   renderFx();
   if(locked){renderPrice(e.result);progress(e)}
   else {renderLines(null);calculate(true)}
@@ -232,7 +337,7 @@ function editDraft({target:t}){
     draft.markup='';$('pricing').querySelector('[name=markup]').value='';
   }
   if(k==='region'){
-    draft.base=draft.region==='Bali'?'IDR':'THB';
+    draft.base=currency(draft.region);
     draft.fx={};draft.tax='';draft.markup='';
     for(const name of ['tax','markup'])$('pricing').querySelector('[name='+name+']').value='';
     $('pricing').querySelector('[name=base]').value=draft.base;
@@ -273,7 +378,7 @@ function renderLines(res){
       const row=res?.rows[i];
       if(row?.amount==null)missing=true;else sum+=Number(row.amount);
       const symbol=({Hotel:'hotel',Airport:'plane',Disposal:'clock',Activity:'ticket'})[line.category]||'map-pin';
-      return `<div class="line"><span class="tile">${icon(symbol)}</span><div class="description">
+      return `<div class="line" draggable="${!locked}" data-line="${i}"><span class="tile">${icon(symbol)}</span><div class="description">
         <b>${esc(row?.name||line.label||line.name)}</b>
         <small>${esc(line.category)} · ${esc(row?.detail||line.basis)}</small>
         ${row?.issues.length&&!locked?`<div class="issues">${esc(row.issues.join(' · '))}</div>`:''}
@@ -281,7 +386,7 @@ function renderLines(res){
         ${row&&row.currency!==j.base&&!row.included?`<small>${fmt(row.net,row.currency)}</small>`:''}</div>
         ${locked?'':`<div class="row">${mini('Edit service','editLine',i,'pencil')}${mini('Remove service','remove',i,'trash-2')}</div>`}</div>`;
     }).join('');
-    return `<section class="panel"><div class="dayhead"><b>Day ${day}</b><span class="muted">${dateStr(offset(j.arrival,day-1))}</span><span class="spacer"></span>
+    return `<section class="panel" data-day="${day}"><div class="dayhead"><b>Day ${day} · ${esc(dayRoute(j,day)||country(j.region))}</b><span class="muted">${dateStr(offset(j.arrival,day-1))}</span><span class="spacer"></span>
       <b>${!list?'':missing?'—':fmt(sum,j.base)}</b>${locked?'':mini('Add to day '+day,'service',day,'plus')}</div>
       ${list||'<div class="line muted">At leisure · No services added</div>'}</section>`;
   }).join('');
@@ -321,7 +426,7 @@ function rateRows(picking=false){
   const val=id=>$(id)?.value||'';
   const q=val('query').trim().toLowerCase(),region=picking?draft.region:val('regionFilter');
   const rows=db.rates.filter(x=>
-    (!region||region==='All destinations'||x.region===region)&&
+    (!region||region==='All destinations'||(picking?country(x.region)===country(region):x.region===region))&&
     (val('kind')==='All services'||x.category===val('kind'))&&
     (val('approval')==='All states'||tariffState(x)===val('approval'))&&
     [x.name,x.supplier,x.city,x.source,x.region].join(' ').toLowerCase().includes(q));
@@ -405,12 +510,12 @@ function importRates(){
 
 function picker(day){
   cartDay=day;
-  show('Add to day '+day,`<div class="pair"><strong>${esc(draft.region)}</strong>${btn('Enter manually','manual',day,'','plus')}</div><div class="ratebox">${rateGrid(true)}</div>`,null,'',true);
+  show('Add to day '+day,`<div class="pair"><strong>${esc(dayRoute(draft,day)||country(draft.region))}</strong>${btn('Enter manually','manual',day,'','plus')}</div><div class="ratebox">${rateGrid(true)}</div>`,null,'',true);
   bindGrid(true);
 }
 function priceFields(item){
   const nameList=item.category==='Hotel'?'list="hotels"':'';
-  const hotels=Object.values(db.hotels[item.region||draft?.region]||db.hotels.Thailand||{}).flat();
+  const hotels=Object.values(db.hotels[country(item.region||draft?.region)]||{}).flat();
   const pax=item.basis==='Person';
   return field('Service / hotel','name',item.name,'text','wide','Name shown on quotation',nameList+' maxlength="300" required')+
     `<datalist id="hotels">${hotels.map(h=>`<option value="${esc(h)}"></option>`).join('')}</datalist>`+
@@ -470,7 +575,8 @@ function editLine(item,idx=-1){
       readLine(f);
       if(item.day<1||item.day>draft.nights+1||!Number.isInteger(item.day)||!Number.isInteger(item.qty)||item.qty<1)throw Error('Check day and quantity.');
       if(editIndex<0)draft.lines.push(item);else draft.lines[editIndex]=item;
-      if(item.category==='Hotel')draft.terms=draft.terms.replace('Accommodation and flights excluded.','Flights excluded.').replace('Accommodation, flights and','Flights and');
+      if(item.category==='Flight')draft.terms=draft.terms.replace('Accommodation and flights excluded.','Accommodation excluded.').replace('Accommodation, flights and','Accommodation and').replace('Flights excluded.','').replace('Flights and Krabi','Krabi');
+      if(item.category==='Hotel')draft.terms=draft.terms.replace('Accommodation excluded.','').replace('Accommodation and Krabi','Krabi').replace('Accommodation and flights excluded.','Flights excluded.').replace('Accommodation, flights and','Flights and');
       closeModal();linesChanged();
     },idx<0?'Add to trip':'Save service');
   function readLine(f){
@@ -488,7 +594,7 @@ function editLine(item,idx=-1){
   };
 }
 function linesChanged(){
-  $('details').querySelector('[name=region]').disabled=!!draft.lines.length;
+  $('details').querySelector('[name=region]').disabled=!!draft.lines.length||!!draft.stops?.length;
   $('terms').querySelector('[name=terms]').value=draft.terms;
   renderLines(null);renderFx();markChanged();
 }
@@ -515,9 +621,9 @@ function quoteDoc(q){
     days+=`<div class="printday"><b>Day ${day} · ${dateStr(offset(q.arrival,day-1))}</b>
       <ul>${items.map(line=>`<li>${esc(line.text)}</li>`).join('')||'<li>At leisure</li>'}</ul></div>`;
   }
-  return `<article class="printpage"><div class="printbrand">${$('.logo').innerHTML}<div>Beyond Destinations</div></div>
+  return `<article class="printpage"><div class="printbrand">${document.querySelector('.logo').innerHTML}<div>Beyond Destinations</div></div>
     <div class="pair"><h1>${esc(q.region)}</h1><b>${esc(q.reference)}</b></div>
-    <p class="blocktop">Prepared for <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
+    ${q.route?`<b>${esc(q.route)}</b>`:''}<p class="blocktop">Prepared for <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
     <small class="block">Issued ${dateStr(q.approved)}${q.expires?' · Valid through '+dateStr(q.expires):''}</small>
     ${days}<div class="printtotal">${pair('Package total',fmt(q.total,q.base))}</div>
     ${q.terms?`<h3>Trip notes</h3><p class="blocktop">${esc(q.terms)}</p>`:''}</article>`;
@@ -546,7 +652,17 @@ const commands={
   close:closeModal,
   view:i=>home(+i),
   stat:i=>home([0,0,1,2][i],i==='1'?'Follow-ups due':''),
-  new:()=>start(0,false),
+  new:()=>{start(1,false);routeEditor()},
+  route:routeEditor,
+  stay:i=>{
+    const s=stays(draft)[i];
+    editLine({...blankLine(s.start),city:s.city,category:'Hotel',basis:'Room/night',nights:s.nights});
+  },
+  flight:()=>{
+    const s=stays(draft);
+    const day=s[1]?.start||1;
+    editLine({...blankLine(day),category:'Flight',basis:'Person',name:s[1]?'Flight · '+dayRoute(draft,day):'Flight'});
+  },
   start:i=>start(+i),
   open:id=>openJob(id),
   duplicate:id=>{if(!dirty||confirm('Duplicate the last saved version and discard unsaved changes?'))openJob(id,true)},
@@ -559,7 +675,7 @@ const commands={
   print:()=>{
     $('paper').replaceChildren($('dialog').querySelector('.printpage').cloneNode(true));
     const old=document.title;
-    document.title='WanderNest – '+draft.reference;
+    document.title='CRM – '+draft.reference;
     window.print();
     document.title=old;
   },

@@ -5,7 +5,7 @@ from decimal import Decimal as D, ROUND_HALF_UP, InvalidOperation
 from typing import Literal
 from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from crm_rates import BALI, REGIONS, KINDS, BASES, CURRENCY
+from crm_rates import BALI, THAI_REGIONS, REGIONS, KINDS, BASES, CURRENCY
 
 
 def uid():
@@ -81,7 +81,13 @@ class Line(Item):
     label: str = Field(default='',max_length=220)
 
 
+class Stop(Record):
+    city: str = Field(min_length=1,max_length=60)
+    nights: int = Field(ge=1,le=365)
+
+
 class Job(Record):
+    stops: list[Stop] = Field(default_factory=list,max_length=40)
     id: str = Field(default_factory=uid,pattern='^[a-z0-9]{24}$')
     reference: str = Field(default='',max_length=40)
     agent: str = Field(default='',max_length=110)
@@ -135,6 +141,8 @@ def calculate(job, catalogue, today=None):
     pax = job.adults+job.children+job.infants
     paying = pax-job.infants
     errors, rows, categories = [], [], {}
+    if job.stops and sum(stop.nights for stop in job.stops)!=job.nights:
+        errors.append('Match route nights to the trip duration.')
     if not job.agent:
         errors.append('Add an agent or guest name.')
     if not job.arrival:
@@ -169,7 +177,8 @@ def calculate(job, catalogue, today=None):
             issues.append('Outside trip dates')
         if line.rateId and line.rateId not in rates:
             issues.append('Re-select missing rate')
-        if isinstance(s,Rate) and s.region!=job.region:
+        if isinstance(s,Rate) and s.region!=job.region and not (
+                job.region in THAI_REGIONS and s.region in THAI_REGIONS):
             issues.append('Wrong destination')
         if s.category=='Hotel' and s.basis!='Room/night':
             issues.append('Select room/night for hotels')
