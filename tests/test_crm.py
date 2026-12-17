@@ -20,6 +20,20 @@ def trip(*lines,region=BALI,**kwargs):
 
 
 class Pricing(unittest.TestCase):
+    def test_checkout_day(self):
+        from crm_assistant import Proposal, align_moves
+        stops=[dict(city='Pattaya',nights=2),dict(city='Bangkok',nights=2)]
+        name='Intercity transfer Pattaya to Bangkok'
+        proposal=Proposal(region='Thailand',adults=2,children=0,infants=0,stops=stops,
+                          services=[dict(day=4,name=name)])
+        align_moves(proposal,'2N Pattaya 2N Bangkok')
+        self.assertEqual(proposal.services[0].day,3)
+        job=trip(Line(day=4,name=name,category='Inter-hotel',basis='Unit',rate='1',currency='INR'),
+                 region='Thailand',stops=stops,nights=4)
+        self.assertFalse(calculate(job,[],TODAY)['ready'])
+        job.lines[0].day=3
+        self.assertTrue(calculate(job,[],TODAY)['ready'])
+
     def test_split_stay_and_return(self):
         stops=[dict(city='Bangkok',nights=2),dict(city='Phuket',nights=2),dict(city='Bangkok',nights=1)]
         line=Line(category='Hotel',basis='Room/night',city='Bangkok',occupancy='Double',

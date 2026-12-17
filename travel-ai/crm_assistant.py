@@ -38,7 +38,7 @@ airport to first overnight city hotel ride. Departure is ONE direct last
 hotel to airport ride. Never split one ride into airport plus intercity
 unless an intermediate stop is requested. For Pattaya first use a single
 Bangkok airport to Pattaya hotel row, airport code to confirm if unspecified.
-On a domestic flight day keep drop and pickup separate. For attractions
+A city change is on day 1 plus cumulative prior nights. Reserve a full day in Bangkok after the move for Safari World. On a domestic flight day keep drop and pickup separate. For attractions
 note ticket and transport inclusions to verify. Do not add a standalone
 guide unless requested. Do not add hotels to land-only requests.
 Exclude names, contact details, booking IDs, prices, monetary amounts and
@@ -56,4 +56,25 @@ async def propose(client, model, region, text):
     nights=sum(s.nights for s in draft.stops)
     if draft.region!=region or nights>365 or any(s.day>nights+1 for s in draft.services):
         raise ValueError('Check destination and duration')
+    align_moves(draft,clean)
     return draft.model_dump()
+
+
+def align_moves(draft, text):
+    """Anchor unambiguous hotel moves to checkout unless days were supplied."""
+    if re.search(r'\b(?:day|d)\s*\d+',text,re.I):
+        return
+    day=1
+    for a,b in zip(draft.stops,draft.stops[1:]):
+        day+=a.nights
+        if sum(s.city.casefold()==a.city.casefold() for s in draft.stops)!=1:
+            continue
+        matches=[s for s in draft.services if re.search(r'intercity|inter.hotel|hotel transfer',s.name,re.I)
+                 and a.city.casefold() in s.name.casefold() and b.city.casefold() in s.name.casefold()
+                 and 'airport' not in s.name.casefold()]
+        if len(matches)==1:
+            move=matches[0]
+            move.day=day
+            draft.services.remove(move)
+            draft.services.insert(0,move)
+    draft.services.sort(key=lambda s:s.day)

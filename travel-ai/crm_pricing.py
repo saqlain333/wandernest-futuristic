@@ -188,6 +188,11 @@ def calculate(job, catalogue, today=None):
             issues.append('Select room/night for hotels')
         if s.category=='Disposal' and s.basis!='Vehicle':
             issues.append('Select vehicle for disposal')
+        if route and s.category=='Inter-hotel' and 1<=line.day<=len(route)+1:
+            named=[d+1 for d in range(1,len(route)) if route[d]!=route[d-1]
+                   and all(c in name.casefold() for c in (route[d-1],route[d]))]
+            if named and line.day not in named:
+                issues.append('Match inter-hotel transfer to city change day '+', '.join(map(str,named)))
         if s.category=='Hotel' and route:
             city=(line.city or s.city).casefold()
             if not city or any(c!=city for c in route[line.day-1:last]):

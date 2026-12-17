@@ -763,6 +763,7 @@ function reviewPlan(plan,values,ai){
     ${transferWarning(plan.services)}<details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
     <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Suggested matches require your selection. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
     ${plan.services.map((x,i)=>`<div class="blocktop fields">
+      <small class="wide">Day ${x.day} · ${esc(dayRoute(plan,x.day))} · proposed route</small>
       ${field('Day','day'+i,x.day,'number','','','required')}
       ${field('Service','name'+i,x.name,'text','','','required maxlength="200"')}
       <label class="wide">Supplier match<select name="rate${i}">
