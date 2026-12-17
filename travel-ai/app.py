@@ -1,5 +1,6 @@
 import os, json, re
 import groq
+import studio_security as guard
 from pathlib import Path
 from collections import deque
 from time import monotonic
@@ -25,13 +26,17 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI()
+app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 origin = os.getenv("TRAVEL_CHAT_ORIGIN", "https://wandernest-dmc-preview.onrender.com")
 app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["POST"], allow_headers=["Content-Type"])
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    response=await call_next(request)
+    response=guard.rejected(request)
+    if response is None:
+        response=await call_next(request)
+        guard.finish(request,response)
+    response.headers.setdefault("Strict-Transport-Security","max-age=31536000")
     response.headers.setdefault("X-Content-Type-Options","nosniff")
     response.headers.setdefault("Referrer-Policy","strict-origin-when-cross-origin")
     if request.url.path.startswith("/studio"):
@@ -276,39 +281,36 @@ def classic_costing(request: Request):
 
 
 @app.get("/studio/admin", response_class=HTMLResponse, include_in_schema=False)
-def studio_admin(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
-    if session_valid(request, "admin"):
-        credentials = HTTPBasicCredentials(username=os.getenv("VOUCHER_ADMIN_USER", "Admin"), password=os.getenv("VOUCHER_ADMIN_PASSWORD", ""))
-    elif credentials is None:
+def studio_admin(request: Request):
+    if not session_valid(request,"admin"):
         return RedirectResponse("/studio/login?role=admin", status_code=303)
-    username = os.getenv("VOUCHER_ADMIN_USER", "Admin")
-    password = os.getenv("VOUCHER_ADMIN_PASSWORD", "")
-    if len(password) < 8:
-        raise HTTPException(503, "Admin access is not configured")
-    if not credentials or not secrets.compare_digest(credentials.username.encode(), username.encode()) or not secrets.compare_digest(credentials.password.encode(), password.encode()):
-        raise HTTPException(401, "Admin authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Admin"'})
     return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Admin</title><style>html{min-height:100%;background:#071b23}body{box-sizing:border-box;max-width:1100px;margin:40px auto!important;background:linear-gradient(135deg,#102f38,#081d27)!important;border:1px solid #bca77b55;border-radius:24px;box-shadow:0 20px 80px #0005;color:#e9d7b4!important;animation:enter .55s ease-out}h1{letter-spacing:-.035em;font-size:clamp(26px,5vw,42px);padding-bottom:18px;border-bottom:1px solid #c9ad7855}h2{font-weight:500}a,button{display:inline-block;padding:10px 16px;border:1px solid #c9ad7877;border-radius:10px;background:#183b43;color:#f2dfb9!important;text-decoration:none;cursor:pointer;transition:background .2s,transform .2s}a:hover,button:hover{background:#29525a;transform:translateY(-2px)}input{box-sizing:border-box;max-width:100%;padding:12px;border-radius:9px;border:1px solid #55747a;background:#071e28;color:#fff}form{margin:14px 0}li{list-style:none;padding:18px;margin:12px 0;background:#ffffff08;border:1px solid #ffffff16;border-radius:14px}ul{padding:0}button{margin:4px}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #e9d7b4;outline-offset:3px}@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@media(max-width:600px){body{margin:12px!important;padding:18px!important}li{padding:12px}input{width:100%}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;transform:none!important}}</style><body style="background:#102b30;color:#e6d0a6;font:16px system-ui;padding:32px"><h1>WanderNest Admin Panel</h1><form method="post" action="/studio/logout" class="no-print"><button type="submit">Logout</button></form><p>Administrator authenticated.</p><h2>Staff management</h2><p><a style="color:inherit" href="/studio/admin/users">Manage staff accounts</a></p><a style="color:inherit" href="/studio">Open Voucher Studio</a> <a style="color:inherit" href="/studio/crm">Open WanderNest CRM</a> <a href="/studio/crm/classic">Classic costing</a></body></html>""", headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
 
-import hmac, hashlib, time
 from urllib.parse import parse_qs
 
 def role_secret(role):
     return os.getenv("VOUCHER_ADMIN_PASSWORD" if role=="admin" else "VOUCHER_STUDIO_PASSWORD", "")
 def session_valid(request, role):
-    token=request.cookies.get("wn_"+role,"")
-    try:
-        expiry,nonce,signature=token.split(".")
-        key=role_secret(role)
-        return len(key)>=8 and int(expiry)>time.time() and hmac.compare_digest(signature,hmac.new(key.encode(),(role+"."+expiry+"."+nonce).encode(),hashlib.sha256).hexdigest())
-    except (ValueError,TypeError):
-        return False
+    return guard.verify(request,role) is not None
+
+
+def signed_in(role,subject='user'):
+    response=RedirectResponse('/studio/admin' if role=='admin' else '/studio',303)
+    for other in ('admin','staff','managed'):
+        if role!=other:
+            response.delete_cookie('wn_'+other,path='/studio',secure=True,httponly=True,samesite='strict')
+    guard.issue(response,role,subject)
+    guard.audit('Signed in',role if role!='managed' else 'staff-'+subject[:8])
+    return response
+
 
 @app.get("/studio/login", response_class=HTMLResponse, include_in_schema=False)
 def studio_login(role: str="staff", error: str=""):
+    nonce=secrets.token_urlsafe(24)
     role="admin" if role=="admin" else "staff"
     page=Path(__file__).resolve().parent.parent/"operations/studio-login.html"
-    return HTMLResponse(page.read_text().replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
+    return HTMLResponse(page.read_text().replace('<script>',f'<script nonce="{nonce}">').replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
 async def studio_form_body(request):
     raw=bytearray()
@@ -327,38 +329,27 @@ async def studio_signin(request: Request):
     role="admin" if fields.get("role",[""])[0]=="admin" else "staff"
     username=os.getenv("VOUCHER_ADMIN_USER","Admin") if role=="admin" else os.getenv("VOUCHER_STUDIO_USER","staff")
     key=role_secret(role)
-    if not reserve_request(): raise HTTPException(429,"Try again later")
+
     if len(key)<8 or not secrets.compare_digest(fields.get("username",[""])[0].encode(),username.encode()) or not secrets.compare_digest(fields.get("password",[""])[0].encode(),key.encode()):
         if role=="staff" and os.getenv("AUTH_GITHUB_TOKEN"):
             try:
                 uid=await StaffStore().authenticate(fields.get("username",[""])[0],fields.get("password",[""])[0])
                 if uid:
-                    expiry=str(int(time.time())+28800)
-                    payload=uid+"."+expiry
-                    sig=hmac.new(managed_key(),payload.encode(),hashlib.sha256).hexdigest()
-                    response=RedirectResponse("/studio",303)
-                    response.set_cookie("wn_managed",payload+"."+sig,max_age=28800,secure=True,httponly=True,samesite="strict",path="/studio")
-                    return response
+                    return signed_in('managed',uid)
             except Exception:
                 raise HTTPException(503,"Staff storage unavailable")
+        guard.failed_login(role)
         return RedirectResponse("/studio/login?role="+role+"&error=1",303)
-    expiry=str(int(time.time())+28800); nonce=secrets.token_hex(24)
-    signature=hmac.new(key.encode(),(role+"."+expiry+"."+nonce).encode(),hashlib.sha256).hexdigest()
-    response=RedirectResponse("/studio/admin" if role=="admin" else "/studio",303)
-    response.set_cookie("wn_"+role,expiry+"."+nonce+"."+signature,max_age=28800,secure=True,httponly=True,samesite="strict",path="/studio")
-    return response
+    return signed_in(role)
 
 
 from auth_store import StaffStore
 from html import escape
 
-def managed_key():
-    return hashlib.sha256(os.environ["AUTH_GITHUB_TOKEN"].encode()+b":wandernest-managed-session").digest()
-
 async def managed_session_valid(request):
     try:
-        uid,expiry,sig=request.cookies.get("wn_managed","").split(".")
-        if int(expiry)<=time.time() or not hmac.compare_digest(sig,hmac.new(managed_key(),(uid+"."+expiry).encode(),hashlib.sha256).hexdigest()):
+        uid=guard.verify(request,'managed')
+        if not uid:
             return False
         return any(u["id"]==uid and u["active"] for u in await StaffStore().list())
     except Exception:
@@ -396,6 +387,9 @@ async def update_staff(request: Request):
         raise HTTPException(403,"Forbidden")
     raw=await studio_form_body(request)
     f=parse_qs(raw.decode("utf-8",errors="replace"))
+    action=f.get('action',[''])[0]
+    if action in ('delete','reset','rename','toggle'):
+        request.state.operation='staff '+action
     try:
         await StaffStore().update(*(f.get(k,[""])[0] for k in ("uid","action","value")))
     except ValueError:
@@ -409,6 +403,7 @@ async def update_staff(request: Request):
 def studio_logout(request: Request):
     if request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://"):
         raise HTTPException(403,"Invalid origin")
+    guard.logout(request)
     response=RedirectResponse("/studio/login",303,headers={"Cache-Control":"no-store"})
     for cookie in ("wn_staff","wn_admin","wn_managed"):
         response.delete_cookie(cookie,path="/studio",secure=True,httponly=True,samesite="strict")

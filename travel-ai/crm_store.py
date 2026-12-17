@@ -6,6 +6,8 @@ import re
 import zlib
 
 import httpx
+from private_snapshot import ensure_private, snapshot
+import studio_security as guard
 from cryptography.fernet import Fernet
 
 PATH = 'crm/workspace.enc'
@@ -52,15 +54,20 @@ class Store:
             data=result.json()
             return unpack(base64.b64decode(data['content']),self.key),data['sha']
 
+    async def backup(self,state,revision):
+        try:
+            async with httpx.AsyncClient(headers=self.headers,timeout=18) as client:
+                await ensure_private(client,self.root,self.headers)
+                await snapshot(client,self.root,self.headers,'crm',state,revision,self.key)
+        except Exception:
+            guard.audit('CRM backup failed',actor='system',status=503,alert=True)
+
     async def write(self,state,revision):
         if not re.fullmatch('[a-f0-9]{40}',revision):
             raise Conflict()
         token=pack(state,self.key)
         async with httpx.AsyncClient(headers=self.headers,timeout=20) as client:
-            repo=await client.get(self.root)
-            repo.raise_for_status()
-            if repo.json().get('private') is not True:
-                raise ValueError('Private store required')
+            await ensure_private(client,self.root,self.headers)
             result=await client.put(self.url,json={
                 'branch':'main','message':'Save encrypted CRM workspace','sha':revision,
                 'content':base64.b64encode(token).decode()

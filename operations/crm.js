@@ -53,7 +53,7 @@ function show(title,content,action='',save='',big=false){
 }
 function closeModal(){lastInput=null;$('dialog').close();$('dialog').innerHTML='';modalAction=null}
 async function request(payload,file,path="api"){
-  const res=await fetch('/studio/crm/'+(!payload?'data':file?'api?supplier='+encodeURIComponent(payload.supplier):path),
+  const res=await fetch('/studio/crm/'+(!payload?(path==='security'?'security':'data'):file?'api?supplier='+encodeURIComponent(payload.supplier):path),
     !payload?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':file?'application/octet-stream':'application/json','X-WN-CRM':'1'},
     body:file||JSON.stringify({...payload,revision:db.revision})});
   const data=await res.json().catch(()=>null);
@@ -80,7 +80,7 @@ async function write(payload){
 function nav(){
   $('here').textContent=draft?'Trip costing':sections[view];
   $('nav').innerHTML=`<span class="navlabel">Workspace</span>`+sections.map((s,i)=>btn(s,'view',i,view===i?'active':'',types[i])).join('')+
-    `<span class="navlabel">Tools</span><a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
+    `<span class="navlabel">Tools</span>${btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock')}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
     <a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`;
   $('today').innerHTML=icon('calendar')+dateStr(db.today);
 }
@@ -796,6 +796,14 @@ const commands={
   close:closeModal,
   view:i=>home(+i),
   stat:i=>home([0,0,1,2][i],i==='1'?'Follow-ups due':''),
+  security:async()=>{
+    const {events}=await request(null,null,'security');
+    db.alerts=events.filter(e=>e.alert).length;
+    nav();
+    show('Security activity',banner('Latest 300 events since the service started. Alerts include blocked requests, repeated sign-in failures and backup errors. Times shown in India.')+
+      makeTable(['Time · IST','Account','Activity','Status'],events.map(e=>`<tr><td>${esc(new Date(e.time).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))}</td>
+        <td>${esc(e.actor)}</td><td>${esc(e.action)}</td><td>${tag(e.alert?'Alert · '+e.status:String(e.status),e.alert?'warn':'ok')}</td></tr>`).join(''),'No activity recorded'),null,'',true);
+  },
   reports,
   ai:()=>intake(true),
   paste:()=>intake(false),

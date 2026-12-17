@@ -1,5 +1,6 @@
 """Admin-only CRM routes. Keep the portal's existing session boundary."""
 import asyncio
+import studio_security as guard
 import secrets
 import json
 import logging
@@ -10,7 +11,7 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, BackgroundTasks
 from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
@@ -193,11 +194,15 @@ def crm_router(valid, storage=Store):
         # Verify the actual deployed read/decrypt path, without delaying other tools.
         async def preflight():
             try:
-                saved, _ = await load(True)
+                saved, revision = await load(True)
                 page()
                 for rate in saved['rates']:
                     Rate.model_validate(rate)
                 logger.info('CRM private workspace verified')
+                await storage().backup(saved,revision)
+                from auth_store import StaffStore, PickupStore
+                await StaffStore().backup()
+                await PickupStore().backup()
             except Exception as exc:
                 logger.error('CRM preflight unavailable (%s)',type(exc).__name__)
 
@@ -228,6 +233,12 @@ def crm_router(valid, storage=Store):
         html=page().replace('<script>',f'<script nonce="{nonce}">',1)
         return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY.replace('NONCE',nonce)})
 
+    @router.get('/security')
+    async def security(request: Request):
+        if not valid(request,'admin'):
+            return failure('Admin sign-in required.',401)
+        return reply({'events':guard.recent()})
+
     @router.get('/data')
     async def workspace(request: Request):
         if not valid(request,'admin'):
@@ -235,13 +246,13 @@ def crm_router(valid, storage=Store):
         try:
             state,revision=await load(True)
             return reply({**state,'revision':revision,'hotels':HOTELS,'currencies':CURRENCY,
-                          'regions':REGIONS,'today':datetime.now(ZONE).date().isoformat()})
+                          'regions':REGIONS,'alerts':sum(1 for e in guard.recent() if e['alert']),'today':datetime.now(ZONE).date().isoformat()})
         except Exception as exc:
             logger.error('CRM read unavailable (%s)',type(exc).__name__)
             return failure('Could not load private storage. Retry in a moment.',503)
 
     @router.post('/api')
-    async def command(request: Request):
+    async def command(request: Request, background: BackgroundTasks):
         if not valid(request,'admin'):
             return failure('Session expired. Sign in again in another tab, then retry.',401)
         expected=str(request.base_url).rstrip('/').replace('http://','https://')
@@ -261,6 +272,10 @@ def crm_router(valid, storage=Store):
                 return failure('JSON required.',415)
             body=json.loads(await limited_body(request,1_600_000))
             action=body['action']
+            if action in ('calculate','quote','save','status','approveRates','importRates','editRate'):
+                request.state.operation=action
+                if action in ('save','status') and body.get('status') in ('Enquiry','Costing','Approved','Sent','Confirmed','Closed','Cancelled'):
+                    request.state.operation+=' '+body['status']
             state,revision=await load()
             if body['revision']!=revision:
                 raise Conflict()
@@ -285,6 +300,7 @@ def crm_router(valid, storage=Store):
             async with lock:
                 newrev=await storage().write(state,revision)
                 cache.update(state=state,revision=newrev,time=time.monotonic())
+            background.add_task(storage().backup,state,newrev)
             return reply({**state,'revision':newrev,'focus':focus})
         except Conflict:
             return failure('Another session changed the workspace. Reload before saving again.',409)

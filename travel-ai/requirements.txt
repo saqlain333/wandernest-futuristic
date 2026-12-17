@@ -1,4 +1,6 @@
-fastapi
-uvicorn
-groq>=1.0,<2
-cryptography>=42
+fastapi==0.168.2
+uvicorn==0.58.0
+groq==1.7.0
+cryptography==51.0.1
+httpx==0.29.0
+pydantic==2.14.4
