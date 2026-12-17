@@ -1,0 +1,590 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = x => String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = key => `<svg class="i" aria-hidden="true"><use href="#i-${key}"/></svg>`;
+const uid = () => crypto.randomUUID().replaceAll('-','').slice(0,24);
+const btn = (title,act,idx='',cls='',symbol='') => `<button type="button" class="${cls}" data-act="${act}" data-id="${esc(idx)}">${symbol?icon(symbol):''}${esc(title)}</button>`;
+const mini = (title,act,idx,symbol) => `<button type="button" class="icon" aria-label="${esc(title)}" title="${esc(title)}" data-act="${act}" data-id="${esc(idx)}">${icon(symbol)}</button>`;
+const fmt = (val,cur) => val==null?'—':cur+' '+Number(val).toLocaleString(cur==='INR'?'en-IN':'en-US',{maximumFractionDigits:2});
+const dateStr = s => s?new Date(s.slice(0,10)+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Dates open';
+const offset = (s,n) => s&&Number.isFinite(Date.parse(s))?new Date(Date.parse(s)+86400000*n).toISOString().slice(0,10):'';
+const options = (list,v) => list.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+const select = (label,k,v,list,cls='') => `<label class="${cls}">${label}<select name="${k}">${options(list,v)}</select></label>`;
+function field(label,k,v='',type='text',cls='',hint='',extra=''){
+  const attrs=`name="${k}" placeholder="${esc(hint)}" ${extra}`;
+  return `<label class="${cls}">${label}${type==='textarea'?`<textarea ${attrs}>${esc(v)}</textarea>`:
+    `<input type="${type}" ${attrs} value="${esc(v)}" ${type==='number'?'min="0" step="any"':''}>`}</label>`;
+}
+const check = (title,k,checked=false) => `<label class="check"><input type="checkbox" name="${k}" ${checked?'checked':''}>${title}</label>`;
+const banner = (text,style='warn') => `<div class="banner ${style}">${icon('circle-alert')}<div>${esc(text)}</div></div>`;
+const tag = (s,cls='') => `<span class="pill ${cls}">${esc(s)}</span>`;
+const statusTag=s=>tag(s,({Approved:'ok',Sent:'blue',Confirmed:'ok',Costing:'warn'})[s]||'');
+const ctrl = (label,id,values) => `<select aria-label="${label}" id="${id}">${options([label,...values])}</select>`;
+const search = (id,hint)=>`<div class="search">${icon('search')}<input type="search" id="${id}" placeholder="${hint}" aria-label="${hint}"></div>`;
+const heading = (title,sub,buttons='')=>`<div class="heading"><div><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:''}</div><div class="actions">${buttons}</div></div>`;
+const pair=(k,v)=>`<div class="pair"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+const makeTable=(heads,rows,empty='Nothing here yet')=>`<div class="scroll"><table><thead><tr>${heads.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${heads.length}" class="empty">${icon('inbox')}<strong>${esc(empty)}</strong></td></tr>`}</tbody></table></div>`;
+const sections=['Enquiries','Quotations','Bookings','Supplier rates'];
+const kinds=['Airport','Inter-hotel','Disposal','Transfer','Activity','Meal','Hotel','Other'];
+const bases=['Vehicle','Person','Room/night','Unit'];
+const types=['inbox','file-text','calendar-check','book-open'];
+const routeNames=['Bali','Bangkok & Pattaya','Phuket & Krabi'];
+const initialNights=[5,4,5];
+let db,view=0,draft,price,locked,dirty=false,seq=0,timer,messageTimer,writer=false,modalAction;
+let selected=new Set(),preview=[],editIndex,cartDay;
+function notify(msg){
+  if($('dialog').open){$('error').textContent=msg;return}
+  clearTimeout(messageTimer);$('notice').textContent=msg;$('notice').hidden=false;
+  messageTimer=setTimeout(()=>$('notice').hidden=true,5500);
+}
+function show(title,content,action='',save='',big=false){
+  const dialog=$('dialog');
+  modalAction=action;
+  dialog.className=big?'big':'';
+  dialog.innerHTML=`<form id="modalForm"><div class="dialoghead"><h2>${esc(title)}</h2>${mini('Close','close','','x')}</div>
+    <div class="dialogbody">${content}</div><div id="error" role="alert"></div>
+    ${save?`<div class="foot">${btn('Cancel','close')}<button class="primary" type="submit">${esc(save)}</button></div>`:''}</form>`;
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+  $('modalForm').onsubmit=ev=>{
+    ev.preventDefault();
+    if(modalAction&&!writer) Promise.resolve().then(()=>modalAction(Object.fromEntries(new FormData(ev.target)))).catch(e=>notify(e.message));
+  };
+}
+function closeModal(){$('dialog').close();$('dialog').innerHTML='';modalAction=null}
+async function request(payload,file){
+  const res=await fetch('/studio/crm/'+(!payload?'data':file?'api?supplier='+encodeURIComponent(payload.supplier):'api'),
+    !payload?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':file?'application/octet-stream':'application/json','X-WN-CRM':'1'},
+    body:file||JSON.stringify({...payload,revision:db.revision})});
+  const data=await res.json().catch(()=>null);
+  if(!res.ok||!data)throw Error(data?.error||'Private workspace unavailable. Please try again.');
+  return data;
+}
+async function write(payload){
+  if(writer)throw Error('A save is already in progress.');
+  writer=true;
+  const oldFocus=document.activeElement;
+  document.body.classList.add('busy');
+  $('shell').inert=true;
+  $('dialog').inert=true;
+  try{
+    const change=await request(payload);
+    Object.assign(db,change);
+    closeModal();
+    return change;
+  } finally {
+    writer=false;$('shell').inert=false;$('dialog').inert=false;
+    document.body.classList.remove('busy');oldFocus?.focus({preventScroll:true});
+  }
+}
+function nav(){
+  $('here').textContent=draft?'Trip costing':sections[view];
+  $('nav').innerHTML=`<span class="navlabel">Workspace</span>`+sections.map((s,i)=>btn(s,'view',i,view===i?'active':'',types[i])).join('')+
+    `<span class="navlabel">Tools</span><a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
+    <a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`;
+  $('today').innerHTML=icon('calendar')+dateStr(db.today);
+}
+async function load(){
+  try{db=await request();home(0)}
+  catch(e){$('main').innerHTML=banner(e.message)+btn('Retry','retry')+' <a class="btn" href="/studio/login?role=admin">Sign in</a>'}
+}
+const active=x=>['Enquiry','Costing'].includes(x.status);
+const quoted=x=>['Sent','Approved'].includes(x.status);
+const booked=x=>x.status==='Confirmed';
+const due=x=>(active(x)||quoted(x))&&x.job.follow&&x.job.follow<=db.today;
+function home(tab,filter=''){
+  if(dirty&&!confirm('Leave without saving your changes?'))return;
+  draft=null;dirty=false;seq++;clearTimeout(timer);locked=false;view=tab;
+  document.body.classList.remove('open');nav();window.scrollTo(0,0);
+  if(view===3){ratesPage();return}
+  const stats=['Open enquiries','Follow-ups due','Quotations','Confirmed trips'].map((name,i)=>
+    `<button class="stat" data-act="stat" data-id="${i}"><span class="tile">${icon(['inbox','clock','file-text','calendar-check'][i])}</span><span><b>${db.jobs.filter([active,due,quoted,booked][i]).length}</b><small>${name}</small></span></button>`).join('');
+  const cards=routeNames.map((r,i)=>`<button class="trip ${'abc'[i]}" data-act="start" data-id="${i}"><span><b>${esc(r)}</b><small>${['3N Kuta · 2N Ubud','2N Pattaya · 2N Bangkok','3N Phuket · 2N Krabi'][i]}</small></span><span class="arrow">${icon('arrow-up-right')}</span></button>`).join('');
+  const pending=db.rates.filter(r=>!r.approved).length;
+  const list=`<section class="panel"><div class="toolbar"><h2>${['Enquiry list','Guest quotations','Booking register'][tab]}</h2>
+    ${search('find','Search name or ref') }${ctrl('All destinations','dest',db.regions)}
+    ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
+  const starters=`<div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
+  $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
+    btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
+    (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
+  if(filter)$('stage').value=filter;
+  for(const k of ['find','dest','stage'])$(k).oninput=renderList;
+  renderList();
+}
+function renderList(){
+  const q=$('find').value.toLowerCase().trim(),s=$('stage').value,region=$('dest').value;
+  const rows=db.jobs.filter(e=>{
+    const j=e.job;
+    const stageMatch=s==='All stages'?[active,quoted,booked][view](e):s==='All records'||(s==='Follow-ups due'?due(e):s===e.status);
+    return stageMatch&&(region==='All destinations'||region===j.region)&&[j.reference,j.contact,j.agent,e.bookingRef].join(' ').toLowerCase().includes(q);
+  }).sort((a,b)=>b.updated.localeCompare(a.updated)).map(e=>{
+    const j=e.job,res=e.result;
+    return `<tr data-act="open" data-id="${j.id}"><td><b>${esc(j.agent)}</b><small>${esc(j.reference)} · ${esc(j.channel)}</small></td>
+      <td>${esc(j.region)}<small>${j.adults+j.children+j.infants} guests · ${j.nights} nights</small></td>
+      <td>${dateStr(j.arrival)}<small class="${due(e)?'late':''}">${view===2?esc(e.supplierStatus)+' supplier':j.follow?'Follow up '+dateStr(j.follow):''}</small></td>
+      <td>${statusTag(e.status)}</td><td>${res.ready?fmt(res.selling,j.base):'Pending'}<small>${view===2?'Balance '+fmt(res.selling-e.paid,j.base):''}</small></td>
+      <td>${mini('Open record','open',j.id,'chevron-right')}</td></tr>`;
+  }).join('');
+  $('list').innerHTML=makeTable(['Guest / agent','Trip','Arrival','Stage','Selling price',''],rows,
+    db.jobs.length?'No matching records':view===0?'Choose an itinerary or add your first enquiry':'No records yet');
+}
+
+
+const templates=[
+  [[1,'kuta','DPS airport → Kuta hotel · Private arrival'],
+   [2,'full','Private full-day car · South Bali'],[2,'water','Banana boat, jet ski & flying fish'],[2,'temple','Uluwatu Temple'],[2,'dance','Uluwatu Kecak dance'],
+   [3,'full','Private full-day car · North Bali'],[3,'lake','Ulun Danu Temple & Beratan Lake'],[3,'gate','Handara Gate'],[3,'tanah','Tanah Lot'],
+   [4,'full','Private full-day car · Kintamani & Ubud'],[4,'view','Kintamani viewpoint'],[4,'rice','Tegalalang rice terraces'],
+   [4,'swing','Bali Swing with local lunch'],[4,'move','Kuta hotel → Ubud hotel · Inter-hotel transfer'],[6,'ubud','Ubud hotel → DPS airport · Departure']],
+  [[1,'arrive','BKK airport → Pattaya hotel · Private arrival'],[1,'alcazarCar','Alcazar · Return transfer'],[1,'alcazar','Alcazar show · Standard seat'],
+   [2,'coral','Coral Island · Shared tour'],[3,'change','Pattaya hotel → Bangkok hotel · Inter-hotel transfer'],
+   [3,'city','Bangkok city tour · Private vehicle'],[3,'temples','Golden & Marble Temple tickets'],
+   [3,'cruiseCar','Dinner cruise · Return transfer'],[3,'cruise','Bangkok dinner cruise'],
+   [4,'safariCar','Safari World · Return transfer'],[4,'safari','Safari World, Marine Park & lunch'],[5,'depart','Bangkok hotel → DMK airport · Departure']],
+  [[1,'hkt','Phuket airport → Patong hotel · Arrival'],[2,'phi','Phi Phi speedboat tour · Shared with lunch and park fee'],
+   [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail, park fee excluded'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
+];
+const blankLine=(day=1)=>({day,qty:1,nights:1,category:'Activity',basis:'Person',name:'',rate:'',child:'',infant:'',currency:draft.region==='Bali'?'IDR':'THB',capacity:0,vehicle:'',label:'',city:'',supplier:'',rateId:'',separate:false,occupancy:''});
+const getRate=id=>db.rates.find(x=>x.id===id);
+function fromRate(r,day,label=''){
+  const {name,child,infant,basis,category,supplier,currency,rate,city}=r;
+  if(!label)label=name.replace(/\s*=\s*[\d,]+(\s*\/pax)?/ig,'').replace(/\s*\d{2,}\s*,\s*\d{2,}/g,'').slice(0,220);
+  return {...blankLine(day),basis,category,supplier,currency,rate,city,child,infant,name,rateId:r.id,label};
+}
+function start(n,useTemplate=true){
+  draft={id:uid(),reference:'',agent:'',contact:'',channel:'B2B',notes:'',follow:'',arrival:'',nights:initialNights[n],adults:2,children:0,infants:0,ages:'',
+    region:db.regions[n],base:n===0?'IDR':'THB',fx:{},markup:'',mode:'Percent',tax:'',expires:'',terms:'',lines:[]};
+  if(useTemplate){
+    for(const [day,slot,label] of templates[n]){
+      const rates=db.rates.filter(x=>x.region===draft.region&&x.slot===slot);
+      const r=rates.find(x=>x.approved&&x.end>=db.today)||rates[0];
+      draft.lines.push(r?fromRate(r,day,label):{...blankLine(day),name:label,category:slot==='move'?'Inter-hotel':'Other',basis:'Unit'});
+    }
+    draft.terms=['Accommodation and flights excluded. Day 5 at leisure.','Accommodation and flights excluded.','Accommodation, flights and Krabi national park fees excluded. Days 3 and 4 have no sightseeing.'][n];
+  }
+  locked=false;dirty=useTemplate;editor();
+}
+const jobEntry=()=>db.jobs.find(x=>x.job.id===draft?.id);
+function openJob(id,duplicate=false){
+  const entry=db.jobs.find(e=>e.job.id===id);
+  draft=structuredClone(entry.job);
+  locked=!duplicate&&!active(entry);
+  dirty=duplicate;
+  if(duplicate)Object.assign(draft,{id:uid(),reference:'',expires:'',follow:''});
+  price=entry.result;
+  editor();
+}
+function editor(){
+  nav();window.scrollTo(0,0);
+  const j=draft,e=jobEntry();
+  const state=e?.status||'New enquiry';
+  const actions=(e?btn('Duplicate','duplicate',j.id,'','copy'):'')+
+    (locked?(['Approved','Sent','Confirmed'].includes(state)?btn('Guest PDF','quote',j.id,'primary','printer'):'')
+    :btn('Save draft','save','','primary','check'));
+  $('main').innerHTML=`<div class="row block">${btn(sections[view],'view',view,'subtle','arrow-left')}${statusTag(state)}<small id="dirty">${dirty?'Unsaved changes':''}</small></div>`+
+    heading(j.agent||'New enquiry',j.reference||'Trip costing',actions)+
+    `<div class="editor"><div>
+    <section class="panel pad"><h3>Enquiry details</h3><fieldset id="details" class="fields four" ${locked?'disabled':''}>
+    ${field('Guest / agency','agent',j.agent,'text','two','Name required to save','maxlength="110"')}
+    ${field('Phone or email','contact',j.contact,'text','two','Contact details')}
+    ${select('Destination','region',j.region,db.regions,'two') }
+    ${select('Business','channel',j.channel,['B2B','B2C'])}
+    ${field('Follow-up','follow',j.follow,'date')}
+    ${field('Arrival','arrival',j.arrival,'date','two')}
+    ${field('Nights','nights',j.nights,'number')}
+    <label>Departure<span class="blocktop" id="departure">${dateStr(offset(j.arrival,j.nights))}</span></label>
+    ${field('Adults','adults',j.adults,'number')+field('Children','children',j.children,'number')+field('Infants','infants',j.infants,'number')+field('Child ages','ages',j.ages,'text','','e.g. 5, 8')}
+    ${field('Internal notes','notes',j.notes,'textarea','wide','Requirements, hotel preferences or follow-up notes')}
+    </fieldset></section>
+    <div class="triphead"><h2>Day-wise costing</h2><div class="actions">${locked?'':btn('Hotel','hotel','','','hotel')+btn('Add service','service',1,'primary','plus')}</div></div>
+    <div id="itinerary"></div>
+    <section class="panel pad"><h3>Guest quotation</h3><fieldset class="fields" id="terms" ${locked?'disabled':''}>
+    ${field('Offer valid until','expires',j.expires,'date')}
+    ${field('Inclusions, exclusions & terms','terms',j.terms,'textarea','wide','Only guest-facing notes go here.')}
+    </fieldset></section></div>
+    <div class="sticky">
+    <section class="panel"><div id="totals" aria-live="polite"></div>
+    <div class="pad"><fieldset class="fields" id="pricing" ${locked?'disabled':''}>
+    ${select('Selling currency','base',j.base,db.currencies,'wide')}<div id="fx" class="fields wide"></div>
+    ${select('Markup basis','mode',j.mode,['Percent','Booking','Paying pax'])}
+    ${field('Markup','markup',j.markup,'number','','Enter 0 if none')}
+    ${field('Total tax / fees in selling currency','tax',j.tax,'number','wide','Optional')}
+    </fieldset><div class="rule"></div><div id="review"></div></div></section>
+    <div id="progress"></div></div></div>`;
+  $('details').querySelector('[name=region]').disabled=locked||!!j.lines.length;
+  if(!locked)for(const id of ['details','pricing','terms'])$(id).oninput=editDraft;
+  renderFx();
+  if(locked){renderPrice(e.result);progress(e)}
+  else {renderLines(null);calculate(true)}
+}
+function renderFx(){
+  const used=[...new Set(draft.lines.map(l=>getRate(l.rateId)?.currency||l.currency).filter(c=>c!==draft.base))];
+  $('fx').innerHTML=used.map(cur=>field('1 '+cur+' in '+draft.base,'fx_'+cur,draft.fx[cur]||'','number','wide','Enter exchange rate')).join('');
+  $('fx').style.display=used.length?'grid':'none';
+}
+function editDraft({target:t}){
+  const k=t.name;
+  if(!k)return;
+  if(k.startsWith('fx_'))draft.fx[k.slice(3)]=t.value;
+  else draft[k]=['nights','adults','children','infants'].includes(k)?Number(t.value):t.value;
+  if(k==='mode'){
+    draft.markup='';$('pricing').querySelector('[name=markup]').value='';
+  }
+  if(k==='region'){
+    draft.base=draft.region==='Bali'?'IDR':'THB';
+    draft.fx={};draft.tax='';draft.markup='';
+    for(const name of ['tax','markup'])$('pricing').querySelector('[name='+name+']').value='';
+    $('pricing').querySelector('[name=base]').value=draft.base;
+  }
+  if(k==='base'){
+    if(draft.mode!=='Percent'){
+      draft.markup='';$('pricing').querySelector('[name=markup]').value='';
+    }
+    draft.tax='';$('pricing').querySelector('[name=tax]').value='';
+    draft.fx={};renderFx();
+  }
+  $('departure').textContent=dateStr(offset(draft.arrival,draft.nights));
+  markChanged();
+}
+function markChanged(){
+  dirty=true;$('dirty').textContent='Unsaved changes';calculate(false);
+}
+function calculate(immediate){
+  const version=++seq;
+  clearTimeout(timer);
+  $('review').innerHTML='<span class="muted">Calculating…</span>';
+  $('totals').innerHTML='<div class="scores">Updating trip costs…</div>';
+  price=null;
+  timer=setTimeout(async()=>{
+    try{
+      const res=await request({action:'calculate',job:draft});
+      if(version===seq){price=res;renderPrice(res)}
+    }catch(e){if(version===seq){$('review').innerHTML=banner(e.message);renderLines(null)}}
+  },immediate?0:260);
+}
+function renderLines(res){
+  const j=draft;
+  const days=[...new Set([...Array.from({length:Math.max(1,Math.min(j.nights+1,366))},(_,i)=>i+1),...j.lines.map(l=>l.day)])].sort((a,b)=>a-b);
+  $('itinerary').innerHTML=days.map(day=>{
+    let sum=0,missing=!res;
+    const list=j.lines.map((line,i)=>{
+      if(line.day!==day)return '';
+      const row=res?.rows[i];
+      if(row?.amount==null)missing=true;else sum+=Number(row.amount);
+      const symbol=({Hotel:'hotel',Airport:'plane',Disposal:'clock',Activity:'ticket'})[line.category]||'map-pin';
+      return `<div class="line"><span class="tile">${icon(symbol)}</span><div class="description">
+        <b>${esc(row?.name||line.label||line.name)}</b>
+        <small>${esc(line.category)} · ${esc(row?.detail||line.basis)}</small>
+        ${row?.issues.length&&!locked?`<div class="issues">${esc(row.issues.join(' · '))}</div>`:''}
+        </div><div class="cost">${row?.included?tag('Included','ok'):fmt(row?.amount,j.base)}
+        ${row&&row.currency!==j.base&&!row.included?`<small>${fmt(row.net,row.currency)}</small>`:''}</div>
+        ${locked?'':`<div class="row">${mini('Edit service','editLine',i,'pencil')}${mini('Remove service','remove',i,'trash-2')}</div>`}</div>`;
+    }).join('');
+    return `<section class="panel"><div class="dayhead"><b>Day ${day}</b><span class="muted">${dateStr(offset(j.arrival,day-1))}</span><span class="spacer"></span>
+      <b>${!list?'':missing?'—':fmt(sum,j.base)}</b>${locked?'':mini('Add to day '+day,'service',day,'plus')}</div>
+      ${list||'<div class="line muted">At leisure · No services added</div>'}</section>`;
+  }).join('');
+}
+function renderPrice(res){
+  const j=draft,c=j.base;
+  renderLines(res);
+  $('totals').innerHTML=`<div class="scores"><small>${res.ready?'Selling price':'Draft selling price'}</small>
+    <div class="price">${fmt(res.selling,c)}</div><small>${fmt(res.perPax,c)} per paying guest · ${res.paying} paying</small></div>
+    <div class="pad sums">${Object.entries(res.categories).map(([name,v])=>pair(name,fmt(v,c))).join('')}<div class="rule"></div>
+    ${pair(res.rows.some(x=>x.amount===null)?'Known subtotal':'Net cost',fmt(res.subtotal,c))}${pair('Gross profit',fmt(res.profit,c))}
+    ${j.tax?pair('Taxes / fees',fmt(j.tax,c)):''}</div>`;
+  $('review').innerHTML=locked?tag(jobEntry().status+' · Saved snapshot','ok'):
+    (res.ready?banner('Cost checks passed. Review the offer before approval.','ok'):
+     banner([...res.errors,...(res.count?[res.count+' service rows need review.']:[])].join(' ')))+
+     btn('Save draft','save','','full')+
+     `<button type="button" class="primary full blocktop" data-act="approve" ${res.ready?'':'disabled'}>Review & approve ${icon('arrow-right')}</button>`;
+}
+function progress(e){
+  const st=e.status;
+  $('progress').innerHTML=`<div class="panel pad"><h3>${st==='Confirmed'?'Booking details':'Next steps'}</h3>
+    ${st==='Confirmed'?`<div class="sums">${pair('Supplier',e.supplierStatus)+pair('Reference',e.bookingRef||'—')+pair('Received',fmt(e.paid,draft.base))+pair('Balance',fmt(e.result.selling-e.paid,draft.base))}</div>`:''}
+    <div class="row blocktop">${st==='Approved'?btn('Mark as sent','sent'):''}
+    ${['Approved','Sent','Confirmed'].includes(st)?btn(st==='Confirmed'?'Record payment / update':'Confirm booking','booking','','primary'):''}
+    ${['Closed','Cancelled'].includes(st)?'':btn(st==='Confirmed'?'Cancel booking':'Close enquiry','closeCase','','subtle danger')}</div>
+    <ul class="steps">${e.history.map(([s,d])=>`<li>${pair(s,dateStr(d))}</li>`).join('')}</ul></div>`;
+}
+
+
+const tariffState=r=>!r.approved?'Pending':r.end<db.today?'Expired':r.start>db.today?'Upcoming':'Active';
+const tariffLabel=r=>tag(tariffState(r),({Active:'ok',Pending:'warn',Expired:'warn',Upcoming:'blue'})[tariffState(r)]);
+function ratePrice(r){
+  return r.fleet.length?r.fleet.map(v=>esc(v.name)+' · '+fmt(v.rate,r.currency)).join('<br>'):
+    `${fmt(r.rate,r.currency)}${r.basis==='Person'?`<small>Child ${fmt(r.child===''?null:r.child,r.currency)}</small>`:''}`;
+}
+function rateRows(picking=false){
+  const val=id=>$(id)?.value||'';
+  const q=val('query').trim().toLowerCase(),region=picking?draft.region:val('regionFilter');
+  const rows=db.rates.filter(x=>
+    (!region||region==='All destinations'||x.region===region)&&
+    (val('kind')==='All services'||x.category===val('kind'))&&
+    (val('approval')==='All states'||tariffState(x)===val('approval'))&&
+    [x.name,x.supplier,x.city,x.source,x.region].join(' ').toLowerCase().includes(q));
+  const ids=rows.map(x=>x.id);
+  $('matches').textContent=rows.length+' matching rates';
+  $('rateList').innerHTML=makeTable([...(picking?[]:['Select']),'Service','Rate / basis','Validity',''],rows.map(r=>
+    `<tr>${picking?'':`<td><input type="checkbox" aria-label="Select rate" data-rate="${r.id}" ${selected.has(r.id)?'checked':''}></td>`}
+    <td><span class="rate-title"><b>${esc(r.name)}</b></span><small>${esc(r.region)} · ${esc(r.category)} · ${esc(r.supplier)}</small>
+    <small>${esc(r.source)}</small></td>
+    <td class="nowrap">${ratePrice(r)}<small>${esc(r.basis)}</small></td>
+    <td>${tariffLabel(r)}${r.approved?`<small>${dateStr(r.start)} – ${dateStr(r.end)}</small>`:''}</td>
+    <td>${picking?btn('Select','pick',r.id):mini('Review rate','rateEdit',r.id,'pencil')}</td></tr>`).join(''),'No matching rates');
+  if(!picking){
+    $('markAll').checked=!!ids.length&&ids.every(id=>selected.has(id));
+    $('markAll').onchange=()=>{for(const id of ids)$('markAll').checked?selected.add(id):selected.delete(id);rateRows()};
+    for(const el of $('rateList').querySelectorAll('input[data-rate]'))el.onchange=()=>{
+      el.checked?selected.add(el.dataset.rate):selected.delete(el.dataset.rate);
+      $('markAll').checked=ids.every(id=>selected.has(id));counter();
+    };
+    counter();
+  }
+}
+function counter(){
+  $('rateBtn').disabled=!selected.size;
+  $('rateBtn').textContent='Review selected ('+selected.size+')';
+}
+function rateGrid(pick){
+  return `<div class="toolbar">${search('query','Find service, supplier or city')}
+    ${pick?'':ctrl('All destinations','regionFilter',db.regions)}
+    ${ctrl('All services','kind',kinds)}${ctrl('All states','approval',['Pending','Active','Upcoming','Expired'])}</div>
+    <div class="pair" style="padding:0 20px 14px">${pick?'':`<label class="check"><input type="checkbox" id="markAll">Select filtered</label>`}
+    <small id="matches"></small>${pick?'':`<button class="primary" id="rateBtn" data-act="review"></button>`}</div>
+    <div id="rateList" class="${pick?'scroll pick':''}"></div>`;
+}
+function bindGrid(pick){
+  for(const key of ['query','regionFilter','kind','approval'])if($(key))$(key).oninput=()=>rateRows(pick);
+  rateRows(pick);
+}
+function ratesPage(){
+  selected.clear();
+  const pending=db.rates.filter(r=>!r.approved).length;
+  $('main').innerHTML=heading('Supplier rates',db.rates.length+' services · '+pending+' pending review',
+    btn('Import Excel','import','','','upload')+btn('Add rate','rateNew','','primary','plus'))+
+    (pending?banner('Pending rates are for internal estimates only. Confirm the currency, validity and inclusions before approving. Changed prices create new versions.'):'')+
+    `<section class="panel">${rateGrid(false)}</section>`;
+  bindGrid(false);
+}
+function reviewRates(){
+  const items=db.rates.filter(x=>selected.has(x.id));
+  const cur=items[0].currency;
+  if(items.some(r=>r.currency!==cur))return notify('Choose one currency at a time.');
+  show('Review '+items.length+' rates',`${banner('Confirm the supplier, dates, currency and all prices below. Only use a new validity window if reconfirmed by the supplier.')}
+    <div class="scroll pick">${makeTable(['Service','Price','Supplier'],items.map(x=>`<tr><td>${esc(x.name)}<small>${esc(x.note)}</small></td><td class="nowrap">${ratePrice(x)}</td><td>${esc(x.supplier)}</td></tr>`).join(''))}</div>
+    <div class="fields blocktop">${field('Valid from','start','','date','','','required')+field('Valid through','end','','date','','','required')}</div>
+    <div class="blocktop">${check('I verified these '+cur+' rates and dates with the supplier.','verified')}</div>`,async f=>{
+      if(!f.verified)throw Error('Confirm supplier review before approval.');
+      await write({action:'approveRates',ids:[...selected],start:f.start,end:f.end,currency:cur,confirmed:true});
+      ratesPage();notify('Selected rates approved.');
+    },'Approve rates',true);
+}
+function importRates(){
+  show('Import supplier rates',`<div class="fields">${field('Supplier','supplier','','text','wide','Supplier name','required maxlength="100"')}
+    <label class="wide">Excel workbook<input type="file" accept=".xlsx" id="workbook" required></label></div>
+    <p class="hint blocktop">Supports the Bali and Thailand sheet layouts. Imports numeric values and cached Excel results. Recalculate and save in Excel first. Review skipped rows manually.</p>
+    <details class="blocktop"><summary>Custom Excel layout</summary><p class="hint">Use a sheet named Rates with a header row, then columns A–K in this order.</p>
+    <p class="hint">Destination, City, Service, Category, Basis, Currency, Price, Child, Infant, Vehicle capacity, Notes.</p>
+    <p class="hint">Destinations · ${db.regions.map(esc).join(' / ')}<br>Categories · ${kinds.join(' / ')}<br>Bases · ${bases.join(' / ')}</p></details>`,
+    async f=>{
+      const file=$('workbook').files[0];
+      if(!file||file.size>4000000)throw Error('Choose an .xlsx file up to 4 MB.');
+      const data=await request({supplier:f.supplier},file);
+      preview=data.rates;
+      const diff=r=>{const old=getRate(r.id);return old?ratePrice(old):'New service'};
+      show('Compare supplier prices',banner('Review the import. Unchanged entries are skipped. New and changed rates stay pending. No active price is overwritten.','ok')+
+        `<div class="scroll pick">${makeTable(['Service','Current','Incoming'],preview.map(r=>`<tr><td>${esc(r.name)}<small>${esc(r.source)}</small></td><td>${diff(r)}</td><td>${ratePrice(r)}</td></tr>`).join(''))}</div>
+        ${data.skipped.length?`<details class="blocktop"><summary>${data.skipped.length} rows for manual review</summary>${data.skipped.map(s=>`<small>${esc(s)}</small>`).join('')}</details>`:''}`,
+        async()=>{const old=db.rates.length;await write({action:'importRates',rates:preview});ratesPage();notify((db.rates.length-old)+' rates added for review.')},'Import pending rates',true);
+    },'Preview changes');
+}
+
+
+function picker(day){
+  cartDay=day;
+  show('Add to day '+day,`<div class="pair"><strong>${esc(draft.region)}</strong>${btn('Enter manually','manual',day,'','plus')}</div><div class="ratebox">${rateGrid(true)}</div>`,null,'',true);
+  bindGrid(true);
+}
+function priceFields(item){
+  const nameList=item.category==='Hotel'?'list="hotels"':'';
+  const hotels=Object.values(db.hotels[item.region||draft?.region]||db.hotels.Thailand||{}).flat();
+  const pax=item.basis==='Person';
+  return field('Service / hotel','name',item.name,'text','wide','Name shown on quotation',nameList+' maxlength="300" required')+
+    `<datalist id="hotels">${hotels.map(h=>`<option value="${esc(h)}"></option>`).join('')}</datalist>`+
+    field('Supplier','supplier',item.supplier,'text','','Internal')+field('City or zone','city',item.city)+
+    select('Category','category',item.category,kinds)+select('Pricing basis','basis',item.basis,bases)+
+    select('Currency','currency',item.currency,db.currencies)+
+    (item.basis==='Vehicle'&&item.fleet?.length?'':field(pax?'Adult price':'Unit price','rate',item.rate,'number','','Pending'))+
+    (pax?field('Child price','child',item.child,'number')+field('Infant price','infant',item.infant,'number'):'');
+}
+function editRate(r){
+  const hasFleet=r.basis==='Vehicle';
+  if(hasFleet&&!r.fleet.length)r.fleet=[{name:'Car',capacity:0,rate:r.rate}];
+  const options=hasFleet?r.fleet.map((v,i)=>field('Vehicle','v'+i,v.name)+field('Capacity','c'+i,v.capacity,'number')+
+    field('Per vehicle','p'+i,v.rate,'number')).join(''):'';
+  show('Supplier rate',`${r.approved?banner('Saving will create a new pending version. Existing approved quotations remain unchanged.','ok'):''}
+    <div class="fields">${select('Destination','region',r.region,db.regions,'wide')+priceFields(r)}
+    ${field('Min. paying pax','minimum',r.minimum,'number')}
+    ${hasFleet?`<div class="wide fields three">${options}</div>`:''}
+    ${field('Conditions (internal)','note',r.note,'textarea','wide')}
+    <div class="wide hint">${esc(r.source)}</div></div>`,async f=>{
+      readRate(f);await write({action:'editRate',rates:[r]});ratesPage();notify('Saved for review.');
+    },'Save pending rate');
+  function readRate(f){
+    for(const k of ['name','supplier','basis','currency','region','category','city','note','rate','child','infant','minimum'])if(k in f)r[k]=f[k];
+    r.fleet=hasFleet&&f.basis==='Vehicle'?r.fleet.map((_,i)=>({name:f['v'+i],capacity:+f['c'+i],rate:f['p'+i]})):[];
+  }
+  $('modalForm').onchange=({target:t})=>{
+    if(['basis','category'].includes(t.name)){
+      const f=Object.fromEntries(new FormData($('modalForm')));
+      if(t.name==='category')f.basis=defaultBasis(t.value);
+      readRate(f);editRate(r);
+    }
+  };
+}
+function defaultBasis(c){
+  return c==='Hotel'?'Room/night':['Airport','Transfer','Disposal','Inter-hotel'].includes(c)?'Vehicle':['Meal','Activity'].includes(c)?'Person':'Unit';
+}
+function editLine(item,idx=-1){
+  editIndex=idx;
+  const rate=getRate(item.rateId),basis=rate?.basis||item.basis;
+  const modes=rate?.fleet?.map(v=>v.name)||[];
+  const manualVehicle=!rate||rate.fleet.some(v=>!v.capacity);
+  const linked=rate?`<div class="wide"><strong>${esc(rate.name)}</strong><small>${esc(rate.supplier)} · ${esc(rate.source)} · ${esc(rate.basis)}</small>
+      <div class="pair blocktop"><b>${ratePrice(rate)}</b>${tariffLabel(rate)}</div><small>${esc(rate.note)}</small>
+      ${rate.approved?`<small>${dateStr(rate.start)} – ${dateStr(rate.end)}</small>`:''}</div>
+      ${field('Guest-facing description','label',item.label||rate.name.slice(0,220),'text','wide','','maxlength="220" required')}`:priceFields(item);
+  show((idx<0?'Add ':'Edit ')+(item.category==='Hotel'?'hotel':'service'),
+    `<div class="fields">${linked}
+    ${field('Day','day',item.day,'number','','','required')}
+    ${field(basis==='Room/night'?'Rooms':basis==='Vehicle'?'Minimum vehicles':'Quantity','qty',item.qty,'number','','','required')}
+    ${basis==='Room/night'?field('Nights','nights',item.nights,'number')+field('Room type & occupancy','occupancy',item.occupancy,'text','','Deluxe · 2 adults') :''}
+    ${basis==='Vehicle'?(rate?select('Vehicle','vehicle',item.vehicle||'Auto',['Auto',...modes]):field('Vehicle','vehicle',item.vehicle,'text','','Private car')) +
+      (manualVehicle?field('Seats per vehicle','capacity',item.capacity||'','number','','Confirm seats'):'')+
+      `<p class="wide hint">All guests including infants count towards seats. Check space for luggage. Increase minimum vehicles if needed.</p>`:''}
+    ${draft.region==='Bali'&&item.category==='Inter-hotel'?`<div class="wide">${check('Separate transfer outside disposal','separate',item.separate)}<small>Within a same-day disposal, the hotel move is included automatically. Confirm route and hours.</small></div>`:''}
+    </div>`,f=>{
+      readLine(f);
+      if(item.day<1||item.day>draft.nights+1||!Number.isInteger(item.day)||!Number.isInteger(item.qty)||item.qty<1)throw Error('Check day and quantity.');
+      if(editIndex<0)draft.lines.push(item);else draft.lines[editIndex]=item;
+      if(item.category==='Hotel')draft.terms=draft.terms.replace('Accommodation and flights excluded.','Flights excluded.').replace('Accommodation, flights and','Flights and');
+      closeModal();linesChanged();
+    },idx<0?'Add to trip':'Save service');
+  function readLine(f){
+    for(const k of Object.keys(item)){
+      if(k in f)item[k]=['day','qty','nights','capacity'].includes(k)?Number(f[k]):f[k];
+    }
+    if(item.vehicle==='Auto')item.vehicle='';
+    item.separate=!!f.separate;
+  }
+  $('modalForm').onchange=({target:t})=>{
+    if(!['basis','category'].includes(t.name))return;
+    readLine(Object.fromEntries(new FormData($('modalForm'))));
+    if(t.name==='category')item.basis=defaultBasis(item.category);
+    editLine(item,idx);
+  };
+}
+function linesChanged(){
+  $('details').querySelector('[name=region]').disabled=!!draft.lines.length;
+  $('terms').querySelector('[name=terms]').value=draft.terms;
+  renderLines(null);renderFx();markChanged();
+}
+async function save(approval=false){
+  const status=approval?'Approved':draft.lines.length?'Costing':'Enquiry';
+  const {focus}=await write({action:'save',job:draft,status,confirmed:approval});
+  openJob(focus);notify(approval?'Quotation approved. Guest PDF is ready to print.':'Saved to CRM.');
+}
+function approve(){
+  if(!price?.ready)return;
+  const stays=draft.lines.filter(l=>l.category==='Hotel');
+  const nights=new Set(stays.flatMap(l=>Array.from({length:l.nights},(_,i)=>l.day+i)));
+  const reminder=stays.length&&nights.size<draft.nights?banner('Only '+nights.size+' of '+draft.nights+' nights have hotels. Verify this is an intentional partial stay.'):'';
+  show('Approve guest quotation',reminder+`<div class="sums">${pair('Guest / agent',draft.agent)+pair('Total selling price',fmt(price.selling,draft.base))}</div>
+    <ol class="steps">${price.rows.slice().sort((a,b)=>a.day-b.day).map(r=>`<li>Day ${r.day} · ${esc(r.name)}</li>`).join('')}</ol>
+    <p class="hint blocktop">${esc(draft.terms)}</p><div class="blocktop">${check('I verified all prices, transfers, vehicle limits, hotel nights, applicable fees and guest-facing text. Lock this quote.','verify')}</div>`,
+    f=>{if(!f.verify)throw Error('Review and confirm the offer first.');return save(true)},'Approve & lock');
+}
+function quoteDoc(q){
+  const last=offset(q.arrival,q.nights);
+  let days='';
+  for(let day=1;day<=q.nights+1;day++){
+    const items=q.days.filter(x=>x.day===day);
+    days+=`<div class="printday"><b>Day ${day} · ${dateStr(offset(q.arrival,day-1))}</b>
+      <ul>${items.map(line=>`<li>${esc(line.text)}</li>`).join('')||'<li>At leisure</li>'}</ul></div>`;
+  }
+  return `<article class="printpage"><div class="printbrand">${$('.logo').innerHTML}<div>Beyond Destinations</div></div>
+    <div class="pair"><h1>${esc(q.region)}</h1><b>${esc(q.reference)}</b></div>
+    <p class="blocktop">Prepared for <b>${esc(q.agent)}</b><br>${dateStr(q.arrival)} – ${dateStr(last)} · ${q.nights} nights · ${q.adults} adults${q.children?' · '+q.children+' children':''}${q.infants?' · '+q.infants+' infants':''}</p>
+    <small class="block">Issued ${dateStr(q.approved)}${q.expires?' · Valid through '+dateStr(q.expires):''}</small>
+    ${days}<div class="printtotal">${pair('Package total',fmt(q.total,q.base))}</div>
+    ${q.terms?`<h3>Trip notes</h3><p class="blocktop">${esc(q.terms)}</p>`:''}</article>`;
+}
+async function quote(id){
+  const doc=quoteDoc(await request({action:'quote',id}));
+  show('Guest quotation',doc+`<div class="foot">${btn('Print / Save PDF','print','','primary','printer')}</div>`,null,'',true);
+}
+async function stage(status,extra={}){
+  await write({action:'status',id:draft.id,status,...extra});
+  openJob(draft.id);notify('Record updated.');
+}
+function booking(){
+  const rec=jobEntry();
+  show('Booking & payment',`<div class="block">${pair('Trip total',fmt(price.selling,draft.base))}</div><div class="fields">
+    ${field('Total received ('+draft.base+')','paid',rec.paid,'number')+select('Supplier','supplierStatus',rec.supplierStatus,['Pending','Requested','Confirmed'])}
+    ${field('Supplier confirmation / reference','bookingRef',rec.bookingRef,'text','wide')}
+    <p class="hint wide">Record payments already received. This will not charge the guest.</p></div>`,
+    f=>stage('Confirmed',f),'Save booking');
+}
+
+
+const commands={
+  menu:()=>document.body.classList.toggle('open'),
+  retry:load,
+  close:closeModal,
+  view:i=>home(+i),
+  stat:i=>home([0,0,1,2][i],i==='1'?'Follow-ups due':''),
+  new:()=>start(0,false),
+  start:i=>start(+i),
+  open:id=>openJob(id),
+  duplicate:id=>{if(!dirty||confirm('Duplicate the last saved version and discard unsaved changes?'))openJob(id,true)},
+  save:()=>save(),
+  approve,
+  booking,
+  sent:()=>stage('Sent'),
+  closeCase:()=>{if(confirm('Close this record and keep it in history?'))return stage(jobEntry().status==='Confirmed'?'Cancelled':'Closed')},
+  quote,
+  print:()=>{
+    $('paper').replaceChildren($('dialog').querySelector('.printpage').cloneNode(true));
+    const old=document.title;
+    document.title='WanderNest – '+draft.reference;
+    window.print();
+    document.title=old;
+  },
+  import:importRates,
+  review:reviewRates,
+  rateEdit:id=>editRate(structuredClone(getRate(id))),
+  rateNew:()=>editRate({id:uid(),name:'',category:'Activity',basis:'Person',currency:'IDR',region:'Bali',city:'',supplier:'',
+    rate:'',child:'',infant:'',note:'',source:'Manual',minimum:1,fleet:[]}),
+  hotel:()=>editLine({...blankLine(),category:'Hotel',basis:'Room/night',nights:draft.nights}),
+  service:day=>picker(+day),
+  manual:day=>editLine(blankLine(+day)),
+  pick:id=>editLine(fromRate(getRate(id),cartDay)),
+  editLine:i=>editLine(structuredClone(draft.lines[i]),+i),
+  remove:i=>{if(confirm('Remove this service from the trip?')){draft.lines.splice(+i,1);linesChanged()}}
+};
+document.addEventListener('click',async ev=>{
+  const t=ev.target.closest('[data-act]');
+  if(!t||writer)return;
+  try{await commands[t.dataset.act](t.dataset.id)}catch(e){notify(e.message)}
+});
+$('dialog').addEventListener('cancel',e=>{if(writer)e.preventDefault()});
+$('admin').insertAdjacentHTML('afterbegin',icon('settings'));
+$('logout').insertAdjacentHTML('afterbegin',icon('log-out'));
+$('menu').innerHTML=icon('panel-left');
+window.addEventListener('beforeunload',e=>{if(dirty||writer){e.preventDefault();e.returnValue=''}});
+window.addEventListener('afterprint',()=>$('paper').replaceChildren());
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+load();

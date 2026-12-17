@@ -1,0 +1,260 @@
+"""Amounts are rounded per line, in the selected selling currency."""
+import re
+from datetime import date, timedelta
+from decimal import Decimal as D, ROUND_HALF_UP, InvalidOperation
+from typing import Literal
+from uuid import uuid4
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from crm_rates import BALI, REGIONS, KINDS, BASES, CURRENCY
+
+
+def uid():
+    return uuid4().hex[:24]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True, str_max_length=1600, allow_inf_nan=False)
+
+    @field_validator('rate','child','infant','markup','paid','tax',check_fields=False)
+    @classmethod
+    def is_amount(cls, v):
+        if v != '' and (not v.replace('.','',1).isascii() or not v.replace('.','',1).isdigit()
+                        or len(v)>18 or len(v.partition('.')[2])>4 or D(v)>D('1e12')):
+            raise ValueError('Invalid amount')
+        return v
+
+    @field_validator('arrival','follow','start','end','expires',check_fields=False)
+    @classmethod
+    def date_text(cls,v):
+        if v and (date.fromisoformat(v).isoformat()!=v or not 2000<=date.fromisoformat(v).year<=2199):
+            raise ValueError('Invalid date')
+        return v
+
+    @field_validator('region','category','basis','currency','base',check_fields=False)
+    @classmethod
+    def valid_choice(cls,v,info):
+        if v not in dict(region=REGIONS,category=KINDS,basis=BASES,currency=CURRENCY,base=CURRENCY)[info.field_name]:
+            raise ValueError('Unknown option')
+        return v
+
+
+class Vehicle(Record):
+    name: str = Field(min_length=1,max_length=60)
+    capacity: int = Field(ge=0,le=500)
+    rate: str = Field(min_length=1)
+
+
+class Item(Record):
+    name: str = Field(default='', max_length=300)
+    category: str = 'Activity'
+    basis: str = 'Person'
+    currency: str = 'THB'
+    rate: str = ''
+    child: str = ''
+    infant: str = ''
+    supplier: str = Field(default='',max_length=100)
+    city: str = Field(default='',max_length=100)
+
+
+class Rate(Item):
+    id: str = Field(default_factory=uid,pattern='^[a-z0-9]{24}$')
+    region: str
+    approved: bool = False
+    source: str = 'Manual'
+    start: str = ''
+    end: str = ''
+    fleet: list[Vehicle] = Field(default_factory=list,max_length=10)
+    minimum: int = Field(default=1,ge=1,le=500)
+    slot: str = ''
+    note: str = ''
+
+
+class Line(Item):
+    day: int = Field(default=1,ge=1,le=366)
+    qty: int = Field(default=1,ge=1,le=500)
+    nights: int = Field(default=1,ge=1,le=365)
+    capacity: int = Field(default=0,ge=0,le=500)
+    vehicle: str = ''
+    rateId: str = Field(default='',max_length=60)
+    separate: bool = False
+    occupancy: str = ''
+    label: str = Field(default='',max_length=220)
+
+
+class Job(Record):
+    id: str = Field(default_factory=uid,pattern='^[a-z0-9]{24}$')
+    reference: str = Field(default='',max_length=40)
+    agent: str = Field(default='',max_length=110)
+    contact: str = Field(default='',max_length=140)
+    channel: str = 'B2B'
+    notes: str = ''
+    follow: str = ''
+    arrival: str = ''
+    expires: str = ''
+    nights: int = Field(default=5,ge=1,le=365)
+    adults: int = Field(default=2,ge=1,le=500)
+    children: int = Field(default=0,ge=0,le=500)
+    infants: int = Field(default=0,ge=0,le=500)
+    ages: str = ''
+    region: str
+    base: str
+    fx: dict[str,str] = Field(default_factory=dict,max_length=15)
+    markup: str = ''
+    mode: Literal['Percent','Booking','Paying pax'] = 'Percent'
+    tax: str = ''
+    terms: str = ''
+    lines: list[Line] = Field(default_factory=list,max_length=250)
+
+
+def money(value):
+    return value.quantize(D('.01'), rounding=ROUND_HALF_UP)
+
+
+def amount(val):
+    if not val:
+        raise ValueError()
+    return D(val)
+
+
+def fx_rate(job,cur):
+    if job.base==cur:
+        return D(1)
+    raw = job.fx.get(cur,'')
+    if len(raw)>18 or not raw.replace('.','',1).isdigit():
+        raise ValueError()
+    fx = D(raw)
+    if not D('0.000000001')<=fx<=D('10000000'):
+        raise ValueError()
+    return fx
+
+
+def calculate(job, catalogue, today=None):
+    """Resolve linked services from the authoritative tariff, never browser totals."""
+    today = today or date.today()
+    rates = {r['id']:Rate.model_validate(r) for r in catalogue}
+    pax = job.adults+job.children+job.infants
+    paying = pax-job.infants
+    errors, rows, categories = [], [], {}
+    if not job.agent:
+        errors.append('Add an agent or guest name.')
+    if not job.arrival:
+        errors.append('Choose the arrival date.')
+    if not job.lines:
+        errors.append('Add a service to calculate the trip.')
+    if job.expires and (job.expires<today.isoformat() or (job.arrival and job.expires>job.arrival)):
+        errors.append('Quote validity must end between today and arrival.')
+    if job.arrival and job.arrival<today.isoformat():
+        errors.append('Choose a current or future travel date.')
+    if job.markup=='':
+        errors.append('Set markup. Enter 0 for no markup.')
+    ages = [a.strip() for a in job.ages.split(',') if a.strip()]
+    if job.children and (len(ages)!=job.children or any(not a.isdigit() or len(a)>2 or int(a)>17 for a in ages)):
+        errors.append('Enter one age per child, separated by commas.')
+    services = [(line,rates.get(line.rateId) or line) for line in job.lines]
+    disposal_days = {l.day for l,s in services if s.category=='Disposal' and s.basis=='Vehicle'}
+    seen, bundled = set(), set()
+    total = D(0)
+    for i,(line,s) in enumerate(services):
+        issues = []
+        included = (job.region==BALI and s.category=='Inter-hotel' and not line.separate
+                    and line.day in disposal_days)
+        start = date.fromisoformat(job.arrival)+timedelta(days=line.day-1) if job.arrival else None
+        last = line.day+(line.nights-1 if s.basis=='Room/night' else 0)
+        name = line.label or s.name
+        if isinstance(s,Rate) and (not line.label or line.label==s.name) and re.search(r'\d+\s*[,/]\s*\d+|\b(?:THB|IDR|USD)\s*\d|=\s*\d',s.name,re.I):
+            issues.append('Please enter a guest description without embedded prices')
+        if not name:
+            issues.append('Missing name')
+        if line.day>job.nights+1 or (s.basis=='Room/night' and last>job.nights):
+            issues.append('Outside trip dates')
+        if line.rateId and line.rateId not in rates:
+            issues.append('Re-select missing rate')
+        if isinstance(s,Rate) and s.region!=job.region:
+            issues.append('Wrong destination')
+        if s.category=='Hotel' and s.basis!='Room/night':
+            issues.append('Select room/night for hotels')
+        if s.category=='Disposal' and s.basis!='Vehicle':
+            issues.append('Select vehicle for disposal')
+        if s.category=='Hotel' and not line.occupancy:
+            issues.append('Specify room & occupancy')
+        if included:
+            if line.day in bundled:
+                issues.append('Review multiple hotel moves')
+            bundled.add(line.day)
+        if not included and isinstance(s,Rate):
+            if not s.approved:
+                issues.append('Rate pending review')
+            elif not start or not s.start or not s.end or start.isoformat()<s.start or (
+                    start+timedelta(days=last-line.day)).isoformat()>s.end:
+                issues.append('Check validity on service date')
+            if paying<s.minimum:
+                issues.append('Minimum '+str(s.minimum)+' paying guests')
+            if job.children and job.region==BALI and s.basis=='Person' and (
+                job.adults<2 or any(not a.isdigit() or len(a)>2 or not 3<=int(a)<=11 for a in ages)):
+                issues.append('Bali child rate needs 2 adults and ages 3–11')
+        key=(line.day, s.category, line.rateId or s.name.lower(),line.occupancy)
+        if key in seen:
+            issues.append('Duplicate service. Combine quantities.')
+        seen.add(key)
+        if s.category=='Disposal' and job.region==BALI and sum(
+                other.category=='Disposal' and l.day==line.day for l,other in services)>1:
+            issues.append('Use one disposal row per day')
+        detail, value, converted = '', None, None
+        try:
+            if included:
+                detail='Included with vehicle disposal'
+                value=D(0)
+            elif s.basis=='Vehicle':
+                fleet=s.fleet if isinstance(s,Rate) else []
+                if fleet:
+                    known=sorted([x for x in fleet if x.capacity],key=lambda x:x.capacity)
+                    auto=next((x for x in known if x.capacity>=pax),known[-1] if known else None)
+                    car=next((x for x in fleet if x.name==line.vehicle),None) if line.vehicle else auto
+                    if not car:
+                        issues.append('Choose vehicle and confirm capacity')
+                        raise ValueError()
+                    vehicle,cap,unit=car.name,car.capacity or line.capacity,car.rate
+                else:
+                    vehicle,cap,unit=line.vehicle or 'Private car',line.capacity,s.rate
+                if not cap:
+                    issues.append('Confirm vehicle capacity')
+                    raise ValueError()
+                count=max(line.qty,(pax+cap-1)//cap)
+                value=amount(unit)*count
+                detail=f'{vehicle} × {count} · {unit} each'
+            elif s.basis=='Person':
+                charges=[(job.adults,s.rate,'adult'),(job.children,s.child,'child'),(job.infants,s.infant,'infant')]
+                missing=[k for n,r,k in charges if n and r=='']
+                if missing:
+                    issues.append('Missing '+'/'.join(missing)+' price')
+                    raise ValueError()
+                value=sum(n*amount(r) for n,r,k in charges if n)*line.qty
+                detail=' + '.join(f'{n*line.qty} × {r}' for n,r,k in charges if n)
+            elif s.basis=='Room/night':
+                value=amount(s.rate)*line.qty*line.nights
+                detail=f'{line.qty} room × {line.nights} nights × {s.rate}'
+            else:
+                value=amount(s.rate)*line.qty
+                detail=f'{line.qty} × {s.rate}'
+            converted=money(value*fx_rate(job,s.currency)) if value else D('0.00')
+        except (ValueError,InvalidOperation):
+            issues.append('Missing rate or capacity' if value is None else 'Set exchange rate for '+s.currency)
+        if converted is not None:
+            total+=converted
+            categories[s.category]=categories.get(s.category,D(0))+converted
+        rows.append(dict(amount=str(converted) if converted is not None else None,detail=detail,
+                         included=included,issues=issues,category=s.category,currency=s.currency,
+                         day=line.day,name=name,net=str(value) if value is not None else None))
+    unpriced=any(r['amount'] is None for r in rows)
+    if total<=0:
+        errors.append('Trip cost must be positive.')
+    mark=D(job.markup or '0')
+    profit=money(mark*total/100 if job.mode=='Percent' else mark*(paying if job.mode=='Paying pax' else 1))
+    sale=total+profit+D(job.tax or '0')
+    issue_count=sum(bool(r['issues']) for r in rows)
+    return dict(rows=rows,errors=errors,count=issue_count,ready=not errors and not issue_count,
+                categories={k:str(v) for k,v in categories.items()},subtotal=str(total),
+                selling=None if unpriced or job.markup=='' else str(money(sale)),
+                profit=None if unpriced or job.markup=='' else str(profit),
+                perPax=None if unpriced or job.markup=='' else str(money(sale/paying)),paying=paying)
+

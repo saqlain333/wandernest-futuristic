@@ -1,0 +1,292 @@
+"""Admin-only CRM routes. Keep the portal's existing session boundary."""
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+import time
+from copy import deepcopy
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
+from pydantic import ValidationError
+
+from crm_store import Store, Conflict, TooLarge
+from crm_pricing import Job, Rate, calculate, uid
+from crm_rates import parse_rates, CURRENCY, REGIONS
+from hotel_catalogue import HOTELS
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = ROOT / 'operations'
+ZONE = timezone(timedelta(hours=5,minutes=30))
+PRIVATE = {'Cache-Control':'private, no-store','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow',
+           'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}
+POLICY = ("default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
+          "script-src 'unsafe-inline'; img-src data: https://images.unsplash.com; "
+          "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+logger=logging.getLogger('uvicorn.error')
+
+
+class Problem(Exception):
+    pass
+
+
+def reply(data, status=200):
+    return JSONResponse(data,status_code=status,headers=PRIVATE)
+
+
+def failure(message,status=400):
+    return reply({'error':message},status)
+
+
+def page():
+    source=(FILES/'crm.html').read_text(encoding='utf8')
+    for name in ('crm.css','crm.js'):
+        source=source.replace('/* '+name+' */',(FILES/name).read_text(encoding='utf8'))
+    logo=(ROOT/'prototype/wandernest-logo.svg').read_text(encoding='utf8')
+    return source.replace('<!-- logo -->',logo)
+
+
+def quote_payload(entry):
+    """Only these fields are permitted in the client-facing printout."""
+    job=entry['job']
+    return {**{k:job[k] for k in ('agent','reference','region','arrival','nights','adults','children',
+                                   'infants','base','terms','expires')},
+            'total':entry['result']['selling'],'approved':entry['approvedOn'],
+            'days':[{'day':row['day'],'text':row['name']+(
+                ' · '+line['occupancy']+' · '+str(line['qty'])+' room(s), '+str(line['nights'])+' night(s)'
+                if row['category']=='Hotel' else '')}
+                for line,row in zip(job['lines'],entry['result']['rows'])]}
+
+
+def save_case(state,body,now):
+    job=Job.model_validate(body['job'])
+    status=body['status']
+    if status not in ('Enquiry','Costing','Approved'):
+        raise Problem('Invalid stage.')
+    if not job.agent:
+        raise Problem('Enter the guest or agency name to save.')
+    existing=next((x for x in state['jobs'] if x['job']['id']==job.id),None)
+    if existing and existing['status'] not in ('Enquiry','Costing'):
+        raise Problem('This quotation is locked. Duplicate it to revise.')
+    job.reference=existing['job']['reference'] if existing else 'WN-'+job.id[:8].upper()
+    result=calculate(job,state['rates'],now.date())
+    if status=='Approved':
+        if not result['ready'] or body.get('confirmed') is not True:
+            raise Problem('Resolve the cost checks and confirm the quotation.')
+        for line,row in zip(job.lines,result['rows']):
+            if row['category']=='Hotel' and not line.occupancy:
+                raise Problem('Add the room category and occupancy.')
+    entry=dict(job=job.model_dump(),updated=now.isoformat(),result=result,status=status,
+               approvedOn=now.date().isoformat() if status=='Approved' else '',paid='0',
+               supplierStatus='Pending',bookingRef='',history=(existing or {}).get('history',[]))
+    if not existing or existing['status']!=status:
+        entry['history'].append([status,entry['updated']])
+    if existing:
+        state['jobs'].remove(existing)
+    state['jobs'].insert(0,entry)
+    return job.id
+
+
+def change_status(state,body,now):
+    item=next((x for x in state['jobs'] if x['job']['id']==body['id']),None)
+    if not item:
+        raise Problem('Record missing. Reload your workspace.')
+    stage=body['status']
+    allowed={'Approved':['Sent','Confirmed','Closed'],'Sent':['Confirmed','Closed'],
+             'Enquiry':['Closed'],'Costing':['Closed'],'Confirmed':['Confirmed','Cancelled']}
+    if stage not in allowed.get(item['status'],[]):
+        raise Problem('This change is not available.')
+    until=item['job']['expires']
+    if item['status'] in ('Approved','Sent') and stage in ('Sent','Confirmed') and (
+            (until and until<now.date().isoformat()) or item['job']['arrival']<now.date().isoformat()):
+        raise Problem('This offer has expired. Duplicate it to reprice.')
+    if stage=='Confirmed':
+        payment=str(body.get('paid','0'))
+        if not payment.replace('.','',1).isdigit() or len(payment)>18 or len(payment.partition('.')[2])>2:
+            raise Problem('Enter a valid amount paid.')
+        if Decimal(payment)>Decimal(item['result']['selling']):
+            raise Problem('Payment exceeds the trip total.')
+        supplier=body.get('supplierStatus','Pending')
+        if supplier not in ('Pending','Requested','Confirmed'):
+            raise Problem('Invalid confirmation state.')
+        item.update(paid=payment,supplierStatus=supplier,bookingRef=str(body.get('bookingRef',''))[:150])
+    item.update(status=stage,updated=now.isoformat())
+    item['history'].append([stage,item['updated']])
+
+
+def rate_fingerprint(rate):
+    return json.dumps({k:v for k,v in rate.items() if k not in ('id','start','end','approved')},sort_keys=True)
+
+
+def revise_rates(state,body,now):
+    rates=state['rates']
+    by_id={x['id']:x for x in rates}
+    if body['action']=='approveRates':
+        ids=set(body['ids'])
+        if not ids or not ids.issubset(by_id) or not body.get('confirmed'):
+            raise Problem('Select and verify supplier rates.')
+        for identity in ids:
+            r=by_id[identity]
+            if r['currency']!=body['currency']:
+                raise Problem('Only approve one currency at a time.')
+            checked=Rate.model_validate({**r,'start':body['start'],'end':body['end']})
+            if not checked.start or checked.end<max(checked.start,now.date().isoformat()):
+                raise Problem('Set a valid, confirmed date range.')
+            if len(ids)>1 and 'Conflicting duplicate' in checked.note:
+                raise Problem('Review conflicting duplicate rates individually.')
+            r.update(start=checked.start,end=checked.end,approved=True)
+        return
+    incoming=body['rates']
+    if not 1<=len(incoming)<=1200:
+        raise Problem('Select 1–1,200 rates.')
+    fingerprints = {rate_fingerprint(x) for x in rates}
+    for raw in incoming:
+        rate=Rate.model_validate(raw)
+        if rate.category=='Hotel' and rate.basis!='Room/night':
+            raise Problem('Select room/night pricing for hotels.')
+        if not rate.name or not rate.supplier:
+            raise Problem('Supplier and service name are required.')
+        if (rate.basis=='Vehicle' and not rate.fleet) or (rate.basis!='Vehicle' and rate.rate==''):
+            raise Problem('Enter the supplier price.')
+        rate.approved=False
+        rate.start=rate.end=''
+        fingerprint=rate_fingerprint(rate.model_dump())
+        if body['action']=='importRates' and fingerprint in fingerprints:
+            continue
+        fingerprints.add(fingerprint)
+        old=by_id.get(rate.id)
+        if old:
+            if body['action']=='importRates':
+                # An upload cannot overwrite a live tariff or reprice an approved quote.
+                rate.id=uid()
+            elif old['approved']:
+                rate.id=uid()
+            else:
+                rates.remove(old)
+        rates.insert(0,rate.model_dump())
+        by_id[rate.id]=rates[0]
+
+
+async def limited_body(request,maximum):
+    raw=bytearray()
+    async for part in request.stream():
+        raw.extend(part)
+        if len(raw)>maximum:
+            raise TooLarge()
+    return bytes(raw)
+
+
+def crm_router(valid, storage=Store):
+    @asynccontextmanager
+    async def lifecycle(_app):
+        # Verify the actual deployed read/decrypt path, without delaying other tools.
+        async def preflight():
+            try:
+                saved, _ = await load(True)
+                page()
+                for rate in saved['rates']:
+                    Rate.model_validate(rate)
+                logger.info('CRM private workspace verified')
+            except Exception as exc:
+                logger.error('CRM preflight unavailable (%s)',type(exc).__name__)
+
+        task=asyncio.create_task(preflight())
+        try:
+            yield
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+
+    router=APIRouter(prefix='/studio/crm',include_in_schema=False,lifespan=lifecycle)
+    cache={}
+    lock=asyncio.Lock()
+
+    async def load(fresh=False):
+        async with lock:
+            if fresh or 'state' not in cache or time.monotonic()-cache['time']>90:
+                state,rev=await storage().read()
+                cache.update(state=state,revision=rev,time=time.monotonic())
+            return cache['state'],cache['revision']
+
+    @router.get('')
+    def crm_home(request: Request):
+        if not valid(request,'admin'):
+            return RedirectResponse('/studio/login?role=admin',status_code=303)
+        return HTMLResponse(page(),headers={**PRIVATE,'Content-Security-Policy':POLICY})
+
+    @router.get('/data')
+    async def workspace(request: Request):
+        if not valid(request,'admin'):
+            return failure('Admin sign-in required.',401)
+        try:
+            state,revision=await load(True)
+            return reply({**state,'revision':revision,'hotels':HOTELS,'currencies':CURRENCY,
+                          'regions':REGIONS,'today':datetime.now(ZONE).date().isoformat()})
+        except Exception as exc:
+            logger.error('CRM read unavailable (%s)',type(exc).__name__)
+            return failure('Could not load private storage. Retry in a moment.',503)
+
+    @router.post('/api')
+    async def command(request: Request):
+        if not valid(request,'admin'):
+            return failure('Session expired. Sign in again in another tab, then retry.',401)
+        expected=str(request.base_url).rstrip('/').replace('http://','https://')
+        if request.headers.get('origin')!=expected or request.headers.get('x-wn-crm')!='1':
+            return failure('Please open the CRM in the admin portal.',403)
+        try:
+            if request.headers.get('content-type','').startswith('application/octet-stream'):
+                supplier=request.query_params.get('supplier','').strip()[:100]
+                if not supplier:
+                    raise Problem('Enter a supplier name.')
+                raw=await limited_body(request,4_000_000)
+                try:
+                    return reply(await asyncio.to_thread(parse_rates,raw,supplier))
+                except Exception:
+                    raise Problem('Use one of the supported Excel layouts or a Rates tab. Check the size and workbook format.')
+            body=json.loads(await limited_body(request,1_600_000))
+            action=body['action']
+            state,revision=await load()
+            if body['revision']!=revision:
+                raise Conflict()
+            now=datetime.now(ZONE)
+            if action=='calculate':
+                return reply(calculate(Job.model_validate(body['job']),state['rates'],now.date()))
+            if action=='quote':
+                entry=next((j for j in state['jobs'] if j['job']['id']==body['id']),None)
+                if not entry or entry['status'] not in ('Approved','Sent','Confirmed'):
+                    raise Problem('This quote has not been approved.')
+                return reply(quote_payload(entry))
+            state=deepcopy(state)
+            focus=None
+            if action=='save':
+                focus=save_case(state,body,now)
+            elif action=='status':
+                change_status(state,body,now)
+            elif action in ('approveRates','importRates','editRate'):
+                revise_rates(state,body,now)
+            else:
+                raise Problem('Unknown command.')
+            async with lock:
+                newrev=await storage().write(state,revision)
+                cache.update(state=state,revision=newrev,time=time.monotonic())
+            return reply({**state,'revision':newrev,'focus':focus})
+        except Conflict:
+            return failure('Another session changed the workspace. Reload before saving again.',409)
+        except TooLarge:
+            return failure('Storage or file limit reached. No data was replaced.',413)
+        except Problem as exc:
+            return failure(str(exc))
+        except ValidationError as exc:
+            err=exc.errors()[0]
+            return failure('Check '+' / '.join(map(str,err['loc']))+'. '+err['msg'])
+        except (KeyError,TypeError,ValueError,AttributeError):
+            return failure('Check the selected values and try again.')
+        except Exception as exc:
+            logger.error('CRM operation unavailable (%s)',type(exc).__name__)
+            return failure('Could not confirm the change. Refresh and check your saved records.',503)
+    return router
+
