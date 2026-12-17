@@ -86,7 +86,25 @@ class Stop(Record):
     nights: int = Field(ge=1,le=365)
 
 
+class Agent(Record):
+    id: str = Field(default_factory=uid,pattern='^[a-z0-9]{24}$')
+    agency: str = Field(min_length=1,max_length=110)
+    person: str = Field(default='',max_length=90)
+    phone: str = Field(default='',max_length=40)
+    email: str = Field(default='',max_length=140)
+    city: str = Field(default='',max_length=80)
+    channel: Literal['B2B','B2C']='B2B'
+
+
 class Job(Record):
+    pendingDetails: bool = False
+    agentId: str = Field(default='',pattern='^([a-z0-9]{24})?$')
+    enquiry: str = Field(default='',max_length=12000)
+    source: str = Field(default='',max_length=40)
+    airportMode: str = Field(default='',max_length=40)
+    hotelMode: str = Field(default='',max_length=40)
+    tourMode: str = Field(default='',max_length=40)
+    scope: str = Field(default='',max_length=40)
     stops: list[Stop] = Field(default_factory=list,max_length=40)
     id: str = Field(default_factory=uid,pattern='^[a-z0-9]{24}$')
     reference: str = Field(default='',max_length=40)
@@ -141,6 +159,8 @@ def calculate(job, catalogue, today=None):
     pax = job.adults+job.children+job.infants
     paying = pax-job.infants
     errors, rows, categories = [], [], {}
+    if job.pendingDetails:
+        errors.append('Complete the enquiry first.')
     if job.stops and sum(stop.nights for stop in job.stops)!=job.nights:
         errors.append('Match route nights to the trip duration.')
     if not job.agent:

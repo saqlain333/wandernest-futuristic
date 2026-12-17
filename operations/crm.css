@@ -199,3 +199,12 @@ body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .dialogbody textarea[name=text]{min-height:160px;resize:vertical}
 .dialogbody select{max-width:100%;min-width:0}
 .dialogbody .fields>label{min-width:0}
+#contactRows{margin-top:16px}
+#contactRows td:last-child{white-space:nowrap}
+#contactRows button+button{margin-left:6px}
+#queryFile{height:auto;padding:10px;background:var(--paper,#fff)}
+#fileStatus{line-height:1.5}
+#modalForm .foot{flex-wrap:wrap}
+#modalForm .dialogbody>.pair{flex-wrap:wrap;gap:12px}
+#modalForm .search{flex:1;min-width:180px}
+#modalForm label:has(#queryFile){padding:12px;border-radius:12px;background:#edf5f2;border:1px dashed #90b7ae}

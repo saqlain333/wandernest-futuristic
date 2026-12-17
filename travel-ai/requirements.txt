@@ -4,3 +4,4 @@ groq==1.7.0
 cryptography==51.0.1
 httpx==0.29.0
 pydantic==2.14.4
+pypdf==6.21.4

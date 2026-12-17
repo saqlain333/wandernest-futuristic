@@ -1,5 +1,7 @@
 """Admin-only CRM routes. Keep the portal's existing session boundary."""
 import asyncio
+import sys
+import subprocess
 import studio_security as guard
 import secrets
 import json
@@ -16,7 +18,7 @@ from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
 from crm_store import Store, Conflict, TooLarge
-from crm_pricing import Job, Rate, calculate, uid
+from crm_pricing import Agent, Job, Rate, calculate, uid
 from crm_rates import parse_rates, CURRENCY, REGIONS
 from hotel_catalogue import HOTELS
 
@@ -64,11 +66,37 @@ def quote_payload(entry):
                 for line,row in zip(job['lines'],entry['result']['rows'])]}
 
 
+def save_agent(state,body):
+    agent=Agent.model_validate(body['agent'])
+    agents=state.setdefault('agents',[])
+    if not agent.phone and not agent.email:
+        raise Problem('Add a phone number or email so this contact can be found again.')
+    if agent.phone and sum(c.isdigit() for c in agent.phone)<6:
+        raise Problem('Check the phone number.')
+    def identity(a):
+        return (a['agency'].casefold(),a['person'].casefold(),a['channel'])
+    row=agent.model_dump()
+    for existing in agents:
+        if existing['id']!=agent.id and identity(existing)==identity(row):
+            raise Problem('This contact already exists. Select the saved contact or enter a different person.')
+    agents[:]=[row]+[a for a in agents if a['id']!=agent.id]
+    return agent.id
+
+
+def read_pdf(data):
+    process=subprocess.run([sys.executable,'-I',str(Path(__file__).with_name('crm_pdf.py'))],
+        input=data,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=11,
+        env={'LANG':'C.UTF-8'},check=True)
+    return json.loads(process.stdout)
+
+
 def save_case(state,body,now):
     job=Job.model_validate(body['job'])
     status=body['status']
     if status not in ('Enquiry','Costing','Approved'):
         raise Problem('Invalid stage.')
+    if job.agentId and not any(a['id']==job.agentId for a in state.get('agents',[])):
+        raise Problem('Refresh and select a saved contact.')
     if not job.agent:
         raise Problem('Enter the guest or agency name to save.')
     existing=next((x for x in state['jobs'] if x['job']['id']==job.id),None)
@@ -217,6 +245,7 @@ def crm_router(valid, storage=Store):
     router=APIRouter(prefix='/studio/crm',include_in_schema=False,lifespan=lifecycle)
     cache={}
     lock=asyncio.Lock()
+    pdf_lock=asyncio.Lock()
 
     async def load(fresh=False):
         async with lock:
@@ -260,6 +289,19 @@ def crm_router(valid, storage=Store):
         if request.headers.get('origin')!=expected or request.headers.get('x-wn-crm')!='1':
             return failure('Please open the CRM in the admin portal.',403)
         try:
+            if request.headers.get('content-type','').split(';')[0]=='application/pdf':
+                request.state.operation='Extract itinerary PDF'
+                if pdf_lock.locked() or not guard.allowed('pdf',10):
+                    return failure('PDF reader busy. Retry shortly or paste text.',429)
+                async with pdf_lock:
+                    data=await limited_body(request,4_000_000)
+                    if not data.startswith(b'%PDF-'):
+                        return failure('Select a PDF file.')
+                    try:
+                        result=await asyncio.to_thread(read_pdf,data)
+                    except Exception:
+                        return failure('Could not read this file. Paste the itinerary text.')
+                    return reply(result,400 if 'error' in result else 200)
             if request.headers.get('content-type','').startswith('application/octet-stream'):
                 supplier=request.query_params.get('supplier','').strip()[:100]
                 if not supplier:
@@ -273,7 +315,7 @@ def crm_router(valid, storage=Store):
                 return failure('JSON required.',415)
             body=json.loads(await limited_body(request,1_600_000))
             action=body['action']
-            if action in ('calculate','quote','save','status','approveRates','importRates','editRate'):
+            if action in ('saveAgent','calculate','quote','save','status','approveRates','importRates','editRate'):
                 request.state.operation=action
                 if action in ('save','status') and body.get('status') in ('Enquiry','Costing','Approved','Sent','Confirmed','Closed','Cancelled'):
                     request.state.operation+=' '+body['status']
@@ -290,7 +332,9 @@ def crm_router(valid, storage=Store):
                 return reply(quote_payload(entry))
             state=deepcopy(state)
             focus=None
-            if action=='save':
+            if action=='saveAgent':
+                focus=save_agent(state,body)
+            elif action=='save':
                 focus=save_case(state,body,now)
             elif action=='status':
                 change_status(state,body,now)

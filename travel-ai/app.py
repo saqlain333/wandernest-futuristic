@@ -438,10 +438,10 @@ async def plan_quote(request: Request):
     if request.headers.get('content-type','').split(';')[0].strip()!='application/json':
         return failure('JSON required.',415)
     try:
-        body=json.loads(await limited_body(request,12000))
+        body=json.loads(await limited_body(request,40000))
         text=body['text']
         region=body['region']
-        if (not isinstance(text,str) or not 3<=len(text.strip())<=6000
+        if (not isinstance(text,str) or not 3<=len(text.strip())<=13000
                 or region not in ('Thailand','Bali','Vietnam','Cambodia')):
             raise ValueError()
     except TooLarge:
