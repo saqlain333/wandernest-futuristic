@@ -20,6 +20,32 @@ def trip(*lines,region=BALI,**kwargs):
 
 
 class Pricing(unittest.TestCase):
+    def test_split_stay_and_return(self):
+        stops=[dict(city='Bangkok',nights=2),dict(city='Phuket',nights=2),dict(city='Bangkok',nights=1)]
+        line=Line(category='Hotel',basis='Room/night',city='Bangkok',occupancy='Double',
+                  currency='INR',rate='90',name='Test',nights=5)
+        job=trip(line,region='Thailand',stops=stops)
+        self.assertFalse(calculate(job,[],TODAY)['ready'])
+        line.nights=2
+        job.lines=[line,line.model_copy(update={'city':'Phuket','day':3}),
+                   line.model_copy(update={'day':5,'nights':1})]
+        self.assertTrue(calculate(job,[],TODAY)['ready'])
+
+    def test_ai_schema_rejects_prices(self):
+        from crm_assistant import Proposal
+        body=dict(region='Thailand',stops=[dict(city='Phuket',nights=2)],adults=2,
+                  children=0,infants=0,services=[dict(day=1,name='Arrival')])
+        self.assertEqual(Proposal.model_validate(body).services[0].day,1)
+        body['services'][0]['price']=42
+        with self.assertRaises(ValueError):
+            Proposal.model_validate(body)
+
+    def test_removed_rate_has_no_stale_cost(self):
+        j=trip(Line(name='Old tour',rateId=uid(),rate='20',currency='INR'))
+        result=calculate(j,[],TODAY)
+        self.assertIsNone(result['selling'])
+        self.assertFalse(result['ready'])
+
     def test_mixed_thailand_route(self):
         rates=[Rate(region=r,approved=True,name=name,basis='Unit',currency='INR',rate='100',
                     start='2026-01-01',end='2026-12-31').model_dump()

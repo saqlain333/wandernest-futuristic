@@ -160,6 +160,7 @@ def calculate(job, catalogue, today=None):
         errors.append('Enter one age per child, separated by commas.')
     services = [(line,rates.get(line.rateId) or line) for line in job.lines]
     disposal_days = {l.day for l,s in services if s.category=='Disposal' and s.basis=='Vehicle'}
+    route=[stop.city.casefold() for stop in job.stops for _ in range(stop.nights)]
     seen, bundled = set(), set()
     total = D(0)
     for i,(line,s) in enumerate(services):
@@ -187,6 +188,10 @@ def calculate(job, catalogue, today=None):
             issues.append('Select room/night for hotels')
         if s.category=='Disposal' and s.basis!='Vehicle':
             issues.append('Select vehicle for disposal')
+        if s.category=='Hotel' and route:
+            city=(line.city or s.city).casefold()
+            if not city or any(c!=city for c in route[line.day-1:last]):
+                issues.append('Match hotel city and nights to route or split the stay')
         if s.category=='Hotel' and not line.occupancy:
             issues.append('Specify room & occupancy')
         if included:

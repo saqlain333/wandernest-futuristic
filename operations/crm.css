@@ -195,3 +195,7 @@ body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .dayhead,.actions.blocktop{flex-wrap:wrap}
 .dayhead b,.two b{overflow-wrap:anywhere}
 @media(max-width:520px){.stoprow{grid-template-columns:minmax(0,1fr) 72px}.stoprow .row{grid-column:1/-1}}
+.heading .actions{flex-wrap:wrap;gap:8px}
+.dialogbody textarea[name=text]{min-height:160px;resize:vertical}
+.dialogbody select{max-width:100%;min-width:0}
+.dialogbody .fields>label{min-width:0}

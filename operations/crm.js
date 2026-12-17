@@ -51,9 +51,9 @@ function show(title,content,action='',save='',big=false){
     if(modalAction&&!writer) Promise.resolve().then(()=>modalAction(Object.fromEntries(new FormData(ev.target)))).catch(e=>notify(e.message));
   };
 }
-function closeModal(){$('dialog').close();$('dialog').innerHTML='';modalAction=null}
-async function request(payload,file){
-  const res=await fetch('/studio/crm/'+(!payload?'data':file?'api?supplier='+encodeURIComponent(payload.supplier):'api'),
+function closeModal(){lastInput=null;$('dialog').close();$('dialog').innerHTML='';modalAction=null}
+async function request(payload,file,path="api"){
+  const res=await fetch('/studio/crm/'+(!payload?'data':file?'api?supplier='+encodeURIComponent(payload.supplier):path),
     !payload?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':file?'application/octet-stream':'application/json','X-WN-CRM':'1'},
     body:file||JSON.stringify({...payload,revision:db.revision})});
   const data=await res.json().catch(()=>null);
@@ -106,7 +106,7 @@ function home(tab,filter=''){
     ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
   const starters=`<div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
   $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
-    btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
+    btn('Reports','reports')+btn('AI Costing','ai','','primary')+btn('Manual Costing','new','','','plus')+btn('Paste Itinerary','paste'))+`<div class="stats">${stats}</div>`+
     (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
   if(filter)$('stage').value=filter;
   for(const k of ['find','dest','stage'])$(k).oninput=renderList;
@@ -392,6 +392,7 @@ function renderLines(res){
       const symbol=({Hotel:'hotel',Airport:'plane',Disposal:'clock',Activity:'ticket'})[line.category]||'map-pin';
       return `<div class="line" draggable="${!locked}" data-line="${i}"><span class="tile">${icon(symbol)}</span><div class="description">
         <b>${esc(row?.name||line.label||line.name)}</b>
+        ${!locked&&(!line.rateId||!getRate(line.rateId))?btn(!line.rate?'Rate required · find rate':'Find rate','match',i,'subtle'):''}
         <small>${esc(line.category)} · ${esc(row?.detail||line.basis)}</small>
         ${row?.issues.length&&!locked?`<div class="issues">${esc(row.issues.join(' · '))}</div>`:''}
         </div><div class="cost">${row?.included?tag('Included','ok'):fmt(row?.amount,j.base)}
@@ -520,7 +521,9 @@ function importRates(){
 }
 
 
-function picker(day){
+let replaceIndex=-1;
+function picker(day,index=-1){
+  replaceIndex=index;
   cartDay=day;
   show('Add to day '+day,`<div class="pair"><strong>${esc(dayRoute(draft,day)||country(draft.region))}</strong>${btn('Enter manually','manual',day,'','plus')}</div><div class="ratebox">${rateGrid(true)}</div>`,null,'',true);
   bindGrid(true);
@@ -576,6 +579,7 @@ function editLine(item,idx=-1){
       ${field('Guest-facing description','label',item.label||rate.name.slice(0,220),'text','wide','','maxlength="220" required')}`:priceFields(item);
   show((idx<0?'Add ':'Edit ')+(item.category==='Hotel'?'hotel':'service'),
     `<div class="fields">${linked}
+    ${rate&&item.category==='Hotel'?field('Stay city','city',item.city||rate.city):''}
     ${field('Day','day',item.day,'number','','','required')}
     ${field(basis==='Room/night'?'Rooms':basis==='Vehicle'?'Minimum vehicles':'Quantity','qty',item.qty,'number','','','required')}
     ${basis==='Room/night'?field('Nights','nights',item.nights,'number')+field('Room type & occupancy','occupancy',item.occupancy,'text','','Deluxe · 2 adults') :''}
@@ -641,8 +645,8 @@ function quoteDoc(q){
     ${q.terms?`<h3>Trip notes</h3><p class="blocktop">${esc(q.terms)}</p>`:''}</article>`;
 }
 async function quote(id){
-  const doc=quoteDoc(await request({action:'quote',id}));
-  show('Guest quotation',doc+`<div class="foot">${btn('Print / Save PDF','print','','primary','printer')}</div>`,null,'',true);
+  const q=await request({action:'quote',id}),doc=quoteDoc(q);
+  show('Guest quotation',doc+`<details><summary>WhatsApp text · review before sharing</summary><textarea readonly rows="9" style="width:100%">${esc(guestMessage(q))}</textarea></details><div class="foot">${btn('Print / Save PDF','print','','primary','printer')}</div>`,null,'',true);
 }
 async function stage(status,extra={}){
   await write({action:'status',id:draft.id,status,...extra});
@@ -652,11 +656,125 @@ function booking(){
   const rec=jobEntry();
   show('Booking & payment',`<div class="block">${pair('Trip total',fmt(price.selling,draft.base))}</div><div class="fields">
     ${field('Total received ('+draft.base+')','paid',rec.paid,'number')+select('Supplier','supplierStatus',rec.supplierStatus,['Pending','Requested','Confirmed'])}
+    ${field('Total paid to suppliers ('+draft.base+')','supplierPaid',rec.supplierPaid??'','number','wide','Leave blank if unknown')}
     ${field('Supplier confirmation / reference','bookingRef',rec.bookingRef,'text','wide')}
     <p class="hint wide">Record payments already received. This will not charge the guest.</p></div>`,
     f=>stage('Confirmed',f),'Save booking');
 }
 
+
+function reports(){
+  const groups=new Map();
+  for(const {job,result,paid,supplierPaid} of db.jobs.filter(booked)){
+    const region=country(job.region),cur=job.base,k=region+cur;
+    if(!groups.has(k))groups.set(k,{region,cur,count:0,sales:0,profit:0,due:0,payable:0,unknown:0});
+    const g=groups.get(k);
+    g.count++;
+    g.sales+=Number(result.selling);
+    g.profit+=Number(result.profit);
+    g.due+=result.selling-paid;
+    if(supplierPaid==null||supplierPaid==='')g.unknown++;
+    else g.payable+=result.subtotal-supplierPaid;
+  }
+  show('Booking report',`<p>Confirmed bookings grouped by destination and selling currency. Gross profit is the quoted markup. Supplier balances use the quoted net cost.</p>`+
+    makeTable(['Destination','Bookings','Sales','Gross profit','To collect','Supplier balance'],Array.from(groups.values(),g=>`<tr><td>${esc(g.region)}</td><td>${g.count}</td>
+    <td>${fmt(g.sales,g.cur)}</td><td>${fmt(g.profit,g.cur)}</td><td>${fmt(g.due,g.cur)}</td>
+    <td>${g.unknown?esc(g.unknown+' payment records missing'):fmt(g.payable,g.cur)}</td></tr>`).join(''),'No confirmed bookings yet'),null,'',true);
+}
+function guestMessage(q){
+  return [q.reference+' · '+(q.route||q.region),dateStr(q.arrival)+' – '+dateStr(offset(q.arrival,q.nights)),
+    q.adults+' adults · '+q.children+' children · '+q.infants+' infants',
+    ...q.days.slice().sort((a,b)=>a.day-b.day).map(x=>'Day '+x.day+' · '+x.text),
+    'Package total '+fmt(q.total,q.base),q.expires?'Valid through '+dateStr(q.expires):'',q.terms].filter(Boolean).join('\n');
+}
+
+function pastePlan(f){
+  const stops=f.route.split(/[,;\n→]+/).filter(s=>s.trim()).map(s=>{
+    const m=s.trim().match(/^(.+?)\s+(\d{1,3})\s*(?:n|nights?)?$/i);
+    if(!m||!+m[2]||m[1].length>60)throw Error('Use City 2N, City 3N for the route.');
+    return {city:m[1],nights:Number(m[2])};
+  });
+  let day=1;
+  const services=[];
+  for(const raw of f.text.split(/\n|;/)){
+    const m=raw.trim().match(/^(?:day|d)\s*(\d+)\s*[-.:–]?\s*/i);
+    if(m)day=Number(m[1]);
+    const name=raw.trim().slice(m?.[0].length||0).trim();
+    if(name)services.push({day,name});
+  }
+  return {region:f.region,stops,services,adults:+f.adults,children:+f.children,infants:+f.infants};
+}
+function matchingRates(region,name){
+  const tokens=s=>new Set(s.toLowerCase().match(/[\p{L}\d]{3,}/gu)?.filter(x=>!['and','the','with','from','for','suggested','pvt','sic','private','shared','tour','hotel'].includes(x))||[]);
+  const words=tokens(name);
+  return db.rates.filter(r=>country(r.region)===region).map(r=>{
+    const keys=tokens(r.name+' '+r.city+' '+r.category);
+    const score=[...words].filter(w=>keys.has(w)).length;
+    return {r,score};
+  }).filter(x=>x.score).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.r);
+}
+function intake(ai,f={}){
+  const title=ai?'AI Costing':'Paste Itinerary';
+  show(title,`<div class="fields">
+    ${select('Destination','region',f.region||'Thailand',countries,'wide')}
+    ${ai?'<p class="wide hint">Only the request text and destination go to Groq. Remove personal details, references and supplier costs. Include cities, nights and guest counts.</p>':
+    field('Route in travel order','route',f.route,'text','wide','Bangkok 2N, Phuket 3N','required')+
+    field('Adults','adults',f.adults??2,'number')+field('Children','children',f.children??0,'number')+field('Infants','infants',f.infants??0,'number')+
+    '<small class="wide">Processed locally. One service per line. Start with Day 1, Day 2 and so on. Untagged lines continue the current day.</small>'}
+    ${field('Travel request','text',f.text,'textarea','wide',ai?'2 adults, Bangkok 2N + Phuket 3N, Safari World, Phi Phi SIC, private transfers, no hotels':'Day 1 - Airport pickup\nDay 2 - Safari World','required maxlength="6000" rows="7"')}
+    <small class="wide">Review each service before pricing. No automatic booking, save or send.</small></div>`,
+    async values=>{
+      const form=$('modalForm');
+      if(form.dataset.pending)return;
+      form.dataset.pending='1';
+      try{
+        if(ai)$('error').textContent='Preparing itinerary…';
+        const plan=ai?await request({text:values.text,region:values.region},null,'plan'):pastePlan(values);
+        if(form!==$('modalForm')||!$('dialog').open)return;
+        reviewPlan(plan,values,ai);
+      }catch(e){if(form===$('modalForm')&&$('dialog').open)notify(e.message)}
+      finally{delete form.dataset.pending}
+    },ai?'Send to AI & review':'Review services',true);
+}
+let lastInput;
+function reviewPlan(plan,values,ai){
+  const nights=plan.stops.reduce((n,s)=>n+s.nights,0);
+  if(!nights||nights>365||plan.stops.length>40||!plan.services.length||plan.services.length>100||
+      plan.services.some(x=>x.name.length>200||x.day<1||x.day>nights+1)||
+      ['adults','children','infants'].some(k=>!Number.isInteger(plan[k])||plan[k]<(k==='adults'?1:0)||plan[k]>500))
+    throw Error('Check pax, route and service days. Use up to 100 services of 200 characters each.');
+  lastInput={ai,values};
+  const choices=plan.services.map(x=>matchingRates(plan.region,x.name));
+  show('Review itinerary',`<div class="pair"><b>${esc(routeText(plan))}</b>${btn('Edit request','backInput')}</div>
+    <p>${plan.adults} adults · ${plan.children} children · ${plan.infants} infants</p>
+    <details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
+    <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Suggested matches require your selection. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
+    ${plan.services.map((x,i)=>`<div class="blocktop fields">
+      ${field('Day','day'+i,x.day,'number','','','required')}
+      ${field('Service','name'+i,x.name,'text','','','required maxlength="200"')}
+      <label class="wide">Supplier match<select name="rate${i}">
+      <option value="">Rate required · choose later or enter manually</option>
+      ${choices[i].map(r=>`<option value="${esc(r.id)}">${esc([tariffState(r),r.city,r.name,r.supplier,r.basis,r.fleet.length?'Vehicle options':fmt(r.rate,r.currency)].join(' · '))}</option>`).join('')}
+      <option value="omit">Leave out of draft</option></select></label></div>`).join('')}`,
+    f=>{
+      const rows=[];
+      plan.services.forEach((x,i)=>{
+        const id=f['rate'+i],day=+f['day'+i],name=f['name'+i].trim();
+        if(id==='omit')return;
+        if(!name||!Number.isInteger(day)||day<1||day>nights+1)throw Error('Check service day and description.');
+        const rate=choices[i].find(r=>r.id===id);
+        rows.push({rate,day,name});
+      });
+      if(!rows.length)throw Error('Keep at least one service.');
+      closeModal();
+      start(1,false);
+      Object.assign(draft,{region:plan.region,stops:plan.stops,nights,base:currency(plan.region),
+        adults:plan.adults,children:plan.children,infants:plan.infants});
+      draft.lines=rows.map(({rate,day,name})=>rate?fromRate(rate,day,name):
+        {...blankLine(day),name,category:'Other',basis:'Unit'});
+      dirty=true;editor();
+    },'Create editable draft',true);
+}
 
 const commands={
   menu:()=>document.body.classList.toggle('open'),
@@ -664,6 +782,11 @@ const commands={
   close:closeModal,
   view:i=>home(+i),
   stat:i=>home([0,0,1,2][i],i==='1'?'Follow-ups due':''),
+  reports,
+  ai:()=>intake(true),
+  paste:()=>intake(false),
+  backInput:()=>intake(lastInput.ai,lastInput.values),
+  match:i=>picker(draft.lines[i].day,+i),
   new:()=>{start(1,false);routeEditor()},
   route:routeEditor,
   stay:i=>{
@@ -698,8 +821,8 @@ const commands={
     rate:'',child:'',infant:'',note:'',source:'Manual',minimum:1,fleet:[]}),
   hotel:()=>editLine({...blankLine(),category:'Hotel',basis:'Room/night',nights:draft.nights}),
   service:day=>picker(+day),
-  manual:day=>editLine(blankLine(+day)),
-  pick:id=>editLine(fromRate(getRate(id),cartDay)),
+  manual:day=>editLine(replaceIndex<0?blankLine(+day):{...blankLine(+day),name:draft.lines[replaceIndex].label||draft.lines[replaceIndex].name},replaceIndex),
+  pick:id=>editLine(fromRate(getRate(id),cartDay),replaceIndex),
   editLine:i=>editLine(structuredClone(draft.lines[i]),+i),
   remove:i=>{if(confirm('Remove this service from the trip?')){draft.lines.splice(+i,1);linesChanged()}}
 };
@@ -708,7 +831,7 @@ document.addEventListener('click',async ev=>{
   if(!t||writer)return;
   try{await commands[t.dataset.act](t.dataset.id)}catch(e){notify(e.message)}
 });
-$('dialog').addEventListener('cancel',e=>{if(writer)e.preventDefault()});
+$('dialog').addEventListener('cancel',e=>{if(writer)e.preventDefault();else lastInput=null});
 $('admin').insertAdjacentHTML('afterbegin',icon('settings'));
 $('logout').insertAdjacentHTML('afterbegin',icon('log-out'));
 $('menu').innerHTML=icon('panel-left');

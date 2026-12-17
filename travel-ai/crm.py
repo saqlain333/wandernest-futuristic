@@ -1,6 +1,6 @@
 """Admin-only CRM routes. Keep the portal's existing session boundary."""
 import asyncio
-from hashlib import sha256
+import secrets
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from crm_store import Store, Conflict, TooLarge
 from crm_pricing import Job, Rate, calculate, uid
-from crm_rates import HKT, parse_rates, CURRENCY, REGIONS
+from crm_rates import parse_rates, CURRENCY, REGIONS
 from hotel_catalogue import HOTELS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +25,7 @@ ZONE = timezone(timedelta(hours=5,minutes=30))
 PRIVATE = {'Cache-Control':'private, no-store','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow',
            'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}
 POLICY = ("default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
-          "script-src 'unsafe-inline'; img-src data: https://images.unsplash.com; "
+          "script-src 'nonce-NONCE'; img-src data: https://images.unsplash.com; "
           "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
 logger=logging.getLogger('uvicorn.error')
 
@@ -111,6 +111,12 @@ def change_status(state,body,now):
             raise Problem('Enter a valid amount paid.')
         if Decimal(payment)>Decimal(item['result']['selling']):
             raise Problem('Payment exceeds the trip total.')
+        settled=str(body.get('supplierPaid',item.get('supplierPaid','')))
+        if settled and (len(settled)>18 or not settled.isascii() or
+                        not settled.replace('.','',1).isdigit() or len(settled.partition('.')[2])>2
+                        or Decimal(settled)>Decimal(item['result']['subtotal'])):
+            raise Problem('Supplier payments must be between zero and the quoted net cost.')
+        item['supplierPaid']=settled
         supplier=body.get('supplierStatus','Pending')
         if supplier not in ('Pending','Requested','Confirmed'):
             raise Problem('Invalid confirmation state.')
@@ -175,22 +181,10 @@ def revise_rates(state,body,now):
 async def limited_body(request,maximum):
     raw=bytearray()
     async for part in request.stream():
-        raw.extend(part)
-        if len(raw)>maximum:
+        if len(raw)+len(part)>maximum:
             raise TooLarge()
+        raw.extend(part)
     return bytes(raw)
-
-
-def retire_initial_south_batch(state):
-    # Match the exact original catalogue IDs once. Later uploads may reuse IDs.
-    if state.get('retired_initial_south'):
-        return False
-    ids=sorted(r['id'] for r in state['rates'] if r['region']==HKT)
-    if sha256(''.join(ids).encode()).hexdigest()!='668f15f098bf33b644e31185ca40439e7ff72c50611870c51b7bb88cf34bbc7a':
-        return False
-    state['rates']=[r for r in state['rates'] if r['region']!=HKT]
-    state['retired_initial_south']=True
-    return True
 
 
 def crm_router(valid, storage=Store):
@@ -223,9 +217,6 @@ def crm_router(valid, storage=Store):
         async with lock:
             if fresh or 'state' not in cache or time.monotonic()-cache['time']>90:
                 state,rev=await storage().read()
-                if retire_initial_south_batch(state):
-                    rev=await storage().write(state,rev)
-                    logger.info('CRM retired original southern Thailand batch. Active rates %d',len(state['rates']))
                 cache.update(state=state,revision=rev,time=time.monotonic())
             return cache['state'],cache['revision']
 
@@ -233,7 +224,9 @@ def crm_router(valid, storage=Store):
     def crm_home(request: Request):
         if not valid(request,'admin'):
             return RedirectResponse('/studio/login?role=admin',status_code=303)
-        return HTMLResponse(page(),headers={**PRIVATE,'Content-Security-Policy':POLICY})
+        nonce=secrets.token_urlsafe(24)
+        html=page().replace('<script>',f'<script nonce="{nonce}">',1)
+        return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY.replace('NONCE',nonce)})
 
     @router.get('/data')
     async def workspace(request: Request):
@@ -264,6 +257,8 @@ def crm_router(valid, storage=Store):
                     return reply(await asyncio.to_thread(parse_rates,raw,supplier))
                 except Exception:
                     raise Problem('Use one of the supported Excel layouts or a Rates tab. Check the size and workbook format.')
+            if request.headers.get('content-type','').split(';')[0].strip()!='application/json':
+                return failure('JSON required.',415)
             body=json.loads(await limited_body(request,1_600_000))
             action=body['action']
             state,revision=await load()

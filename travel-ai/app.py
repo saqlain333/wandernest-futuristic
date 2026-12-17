@@ -29,6 +29,20 @@ app = FastAPI()
 origin = os.getenv("TRAVEL_CHAT_ORIGIN", "https://wandernest-dmc-preview.onrender.com")
 app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["POST"], allow_headers=["Content-Type"])
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response=await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options","nosniff")
+    response.headers.setdefault("Referrer-Policy","strict-origin-when-cross-origin")
+    if request.url.path.startswith("/studio"):
+        response.headers["Cache-Control"]="private, no-store"
+        response.headers["X-Frame-Options"]="DENY"
+        response.headers["Referrer-Policy"]="no-referrer"
+        response.headers["Permissions-Policy"]="camera=(), geolocation=(), payment=()"
+        response.headers["Cross-Origin-Resource-Policy"]="same-origin"
+    return response
+
+
 @app.get("/health")
 def health():
     return {"ready": bool(os.getenv("GROQ_API_KEY") and os.getenv("GROQ_MODEL")), "service": "travel-ai"}
@@ -296,12 +310,19 @@ def studio_login(role: str="staff", error: str=""):
     page=Path(__file__).resolve().parent.parent/"operations/studio-login.html"
     return HTMLResponse(page.read_text().replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
+async def studio_form_body(request):
+    raw=bytearray()
+    async for chunk in request.stream():
+        if len(raw)+len(chunk)>4096: raise HTTPException(413,"Request too large")
+        raw.extend(chunk)
+    return raw
+
+
 @app.post("/studio/login", include_in_schema=False)
 async def studio_signin(request: Request):
     if request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://"):
         raise HTTPException(403,"Invalid origin")
-    raw=await request.body()
-    if len(raw)>4096: raise HTTPException(413,"Request too large")
+    raw=await studio_form_body(request)
     fields=parse_qs(raw.decode("utf-8",errors="replace"))
     role="admin" if fields.get("role",[""])[0]=="admin" else "staff"
     username=os.getenv("VOUCHER_ADMIN_USER","Admin") if role=="admin" else os.getenv("VOUCHER_STUDIO_USER","staff")
@@ -358,8 +379,7 @@ async def manage_users(request: Request):
 async def create_staff(request: Request):
     if not session_valid(request,"admin") or request.headers.get("origin")!=str(request.base_url).rstrip("/").replace("http://","https://"):
         raise HTTPException(403,"Forbidden")
-    raw=await request.body()
-    if len(raw)>4096: raise HTTPException(413,"Request too large")
+    raw=await studio_form_body(request)
     f=parse_qs(raw.decode("utf-8",errors="replace"))
     try:
         await StaffStore().create(*(f.get(k,[""])[0] for k in ("assigned_to","username","password")))
@@ -374,8 +394,7 @@ async def create_staff(request: Request):
 async def update_staff(request: Request):
     if not session_valid(request,"admin") or request.headers.get("origin")!=str(request.base_url).rstrip("/").replace("http://","https://"):
         raise HTTPException(403,"Forbidden")
-    raw=await request.body()
-    if len(raw)>4096: raise HTTPException(413,"Request too large")
+    raw=await studio_form_body(request)
     f=parse_qs(raw.decode("utf-8",errors="replace"))
     try:
         await StaffStore().update(*(f.get(k,[""])[0] for k in ("uid","action","value")))
@@ -400,5 +419,44 @@ def studio_logout(request: Request):
 
 
 # Private operations only. The public planner never receives CRM data.
-from crm import crm_router
+from crm_assistant import propose
+from crm import crm_router, limited_body, failure, reply
+from crm_store import TooLarge
+
+_draft_slots=deque()
+
+
+@app.post('/studio/crm/plan',include_in_schema=False)
+async def plan_quote(request: Request):
+    if not session_valid(request,'admin'):
+        return failure('Admin sign-in required.',401)
+    if (request.headers.get('origin')!=str(request.base_url).rstrip('/').replace('http://','https://')
+            or request.headers.get('x-wn-crm')!='1'):
+        return failure('Open the CRM in the admin portal.',403)
+    if request.headers.get('content-type','').split(';')[0].strip()!='application/json':
+        return failure('JSON required.',415)
+    try:
+        body=json.loads(await limited_body(request,12000))
+        text=body['text']
+        region=body['region']
+        if (not isinstance(text,str) or not 3<=len(text.strip())<=6000
+                or region not in ('Thailand','Bali','Vietnam','Cambodia')):
+            raise ValueError()
+    except TooLarge:
+        return failure("Travel request too long.",413)
+    except (KeyError,ValueError,TypeError):
+        return failure('Check itinerary and destination.')
+    now=monotonic()
+    while _draft_slots and now-_draft_slots[0]>=60:
+        _draft_slots.popleft()
+    if len(_draft_slots)>=8:
+        return failure('Try again in a minute or use Paste Itinerary.',429)
+    _draft_slots.append(now)
+    try:
+        async with groq.AsyncGroq(api_key=os.environ['GROQ_API_KEY'],base_url='https://api.groq.com/',timeout=25,max_retries=0) as client:
+            return reply(await propose(client,os.environ['GROQ_MODEL'],region,text))
+    except Exception:
+        return failure('Could not build a safe draft. Check cities and nights, or use Paste Itinerary.',502)
+
+
 app.include_router(crm_router(session_valid))
