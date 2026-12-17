@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'operations'
 ZONE = timezone(timedelta(hours=5,minutes=30))
 PRIVATE = {'Cache-Control':'private, no-store','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow',
-           'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}
+           'Referrer-Policy':'same-origin','X-Content-Type-Options':'nosniff'}
 POLICY = ("default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
           "script-src 'nonce-NONCE'; img-src data: https://images.unsplash.com; "
           "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
@@ -225,10 +225,11 @@ def crm_router(valid, storage=Store):
                 cache.update(state=state,revision=rev,time=time.monotonic())
             return cache['state'],cache['revision']
 
+    @router.head('')
     @router.get('')
     def crm_home(request: Request):
         if not valid(request,'admin'):
-            return RedirectResponse('/studio/login?role=admin',status_code=303)
+            return RedirectResponse('/studio/login?role=admin&target=crm',status_code=303)
         nonce=secrets.token_urlsafe(24)
         html=page().replace('<script>',f'<script nonce="{nonce}">',1)
         return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY.replace('NONCE',nonce)})

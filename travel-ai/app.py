@@ -42,7 +42,8 @@ async def security_headers(request: Request, call_next):
     if request.url.path.startswith("/studio"):
         response.headers["Cache-Control"]="private, no-store"
         response.headers["X-Frame-Options"]="DENY"
-        response.headers["Referrer-Policy"]="no-referrer"
+        # A no-referrer form POST can carry Origin: null, failing the CSRF check.
+        response.headers["Referrer-Policy"]="same-origin"
         response.headers["Permissions-Policy"]="camera=(), geolocation=(), payment=()"
         response.headers["Cross-Origin-Resource-Policy"]="same-origin"
     return response
@@ -295,8 +296,9 @@ def session_valid(request, role):
     return guard.verify(request,role) is not None
 
 
-def signed_in(role,subject='user'):
-    response=RedirectResponse('/studio/admin' if role=='admin' else '/studio',303)
+def signed_in(role,subject='user',crm=False):
+    landing='/studio/crm' if crm else '/studio/admin'
+    response=RedirectResponse(landing if role=='admin' else '/studio',303)
     for other in ('admin','staff','managed'):
         if role!=other:
             response.delete_cookie('wn_'+other,path='/studio',secure=True,httponly=True,samesite='strict')
@@ -306,11 +308,15 @@ def signed_in(role,subject='user'):
 
 
 @app.get("/studio/login", response_class=HTMLResponse, include_in_schema=False)
-def studio_login(role: str="staff", error: str=""):
+def studio_login(role: str="staff", error: str="", target: str=""):
     nonce=secrets.token_urlsafe(24)
     role="admin" if role=="admin" else "staff"
     page=Path(__file__).resolve().parent.parent/"operations/studio-login.html"
-    return HTMLResponse(page.read_text().replace('<script>',f'<script nonce="{nonce}">').replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
+    html=page.read_text()
+    if role=='admin' and target=='crm':
+        html=html.replace('Voucher Studio · Secure access','CRM · Secure access').replace(
+            '<label>Login type','<input type="hidden" name="target" value="crm"><label>Login type')
+    return HTMLResponse(html.replace('<script>',f'<script nonce="{nonce}">').replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
 
 async def studio_form_body(request):
     raw=bytearray()
@@ -327,6 +333,7 @@ async def studio_signin(request: Request):
     raw=await studio_form_body(request)
     fields=parse_qs(raw.decode("utf-8",errors="replace"))
     role="admin" if fields.get("role",[""])[0]=="admin" else "staff"
+    crm=role=='admin' and fields.get('target')==['crm']
     username=os.getenv("VOUCHER_ADMIN_USER","Admin") if role=="admin" else os.getenv("VOUCHER_STUDIO_USER","staff")
     key=role_secret(role)
 
@@ -339,8 +346,8 @@ async def studio_signin(request: Request):
             except Exception:
                 raise HTTPException(503,"Staff storage unavailable")
         guard.failed_login(role)
-        return RedirectResponse("/studio/login?role="+role+"&error=1",303)
-    return signed_in(role)
+        return RedirectResponse("/studio/login?role="+role+"&error=1"+("&target=crm" if crm else ""),303)
+    return signed_in(role,crm=crm)
 
 
 from auth_store import StaffStore
