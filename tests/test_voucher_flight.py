@@ -515,6 +515,15 @@ Day 5. Checkout from Pattaya Hotel & Transfer to Bangkok Airport by PVT basis Pi
     page.get_by_role("button",name="Generate voucher preview").click()
     assert page.locator("#voucher").is_visible()
     assert page.locator("#voucher h4").count()==6
+    page.locator("#download-pdf").click()
+    assert "checkbox" in page.locator("#export-status").inner_text()
+    page.locator("#import-confirm").check()
+    assert page.locator("#voucher").is_visible()
+    assert page.locator("#export-confirm").is_checked()
+    with page.expect_download() as saved:
+        page.locator("#download-pdf").click()
+    assert saved.value.path().read_bytes().startswith(b"%PDF-")
+    assert saved.value.suggested_filename=="Voucher-TEST-IMPORT.pdf"
     for phrase in ["09:30 AM","04:00 PM","10:00 AM","11:00 AM","Book by own","8 Adults","Mahanakhon SkyWalk"]:
         assert phrase in page.locator("#voucher").inner_text(),phrase
     guest_text=page.locator("#voucher").inner_text()
