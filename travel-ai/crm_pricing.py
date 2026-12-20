@@ -156,7 +156,9 @@ def fx_rate(job,cur):
 def calculate(job, catalogue, today=None):
     """Resolve linked services from the authoritative tariff, never browser totals."""
     today = today or date.today()
-    rates = {r['id']:Rate.model_validate(r) for r in catalogue}
+    # Only linked services can contribute to this trip. Validate their current tariff.
+    linked = {line.rateId for line in job.lines if line.rateId}
+    rates = {r['id']:Rate.model_validate(r) for r in catalogue if r['id'] in linked}
     pax = job.adults+job.children+job.infants
     paying = pax-job.infants
     errors, rows, categories = [], [], {}

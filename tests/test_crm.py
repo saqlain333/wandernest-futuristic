@@ -20,6 +20,19 @@ def trip(*lines,region=BALI,**kwargs):
 
 
 class Pricing(unittest.TestCase):
+    def test_pricing_validates_only_referenced_rates(self):
+        from unittest.mock import patch
+        rate = Rate(name='Transfer', region=BKK, basis='Unit', currency='INR',
+                    rate='20', approved=True, start='2026-01-01', end='2026-12-31')
+        job = trip(Line(rateId=rate.id), Line(rateId=rate.id, day=2), region=BKK)
+        other = [Rate(name='Other service', region=BKK).model_dump() for _ in range(100)]
+        expected = calculate(job, [rate.model_dump()], TODAY)
+        with patch.object(Rate, 'model_validate', wraps=Rate.model_validate) as validate:
+            result = calculate(job, other + [rate.model_dump()], TODAY)
+            self.assertEqual(validate.call_count, 1)
+        self.assertEqual(result, expected)
+        self.assertFalse(calculate(job, other, TODAY)['ready'])
+
     def test_checkout_day(self):
         from crm_assistant import Proposal, align_moves
         stops=[dict(city='Pattaya',nights=2),dict(city='Bangkok',nights=2)]

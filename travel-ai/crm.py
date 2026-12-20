@@ -7,6 +7,7 @@ import secrets
 import json
 import logging
 from contextlib import asynccontextmanager
+from functools import lru_cache
 import time
 from copy import deepcopy
 from datetime import datetime, timezone, timedelta
@@ -45,6 +46,7 @@ def failure(message,status=400):
     return reply({'error':message},status)
 
 
+@lru_cache(maxsize=1)
 def page():
     source=(FILES/'crm.html').read_text(encoding='utf8')
     for name in ('crm.css','crm.js'):

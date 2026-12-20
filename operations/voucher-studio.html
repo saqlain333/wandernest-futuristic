@@ -649,7 +649,8 @@ function registerPax(text){
   report=reportRows(data.rows,{from,through,basis:read('basis'),company:read('agency-filter'),destination:read('dest-filter'),actor:read('staff-filter')});
   groups=registerGroups(report);
   say('reg-status',through<from?'Check the date range.':'Click a company to see its bookings below.');
-  grid('summary-grid',headers,groups.map(g=>[g.count&&data.rows.some(r=>r.company===g.company)?button(g.company,()=>{$('agency-filter').value=g.company;$('find-voucher').value='';render()}):g.company,g.currency,g.count,g.pax,cash(g.sale),cash(g.cost),cash(g.sale-g.cost)]));
+  const companies=new Set(data.rows.map(r=>r.company));
+  grid('summary-grid',headers,groups.map(g=>[g.count&&companies.has(g.company)?button(g.company,()=>{$('agency-filter').value=g.company;$('find-voucher').value='';render()}):g.company,g.currency,g.count,g.pax,cash(g.sale),cash(g.cost),cash(g.sale-g.cost)]));
   historyList();
  }
  function historyList(){

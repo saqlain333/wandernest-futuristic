@@ -117,7 +117,10 @@ function renderList(){
   const rows=db.jobs.filter(e=>{
     const j=e.job;
     const stageMatch=s==='All stages'?[active,quoted,booked][view](e):s==='All records'||(s==='Follow-ups due'?due(e):s===e.status);
-    return stageMatch&&(region==='All destinations'||region===j.region||country(j.region)===region)&&[j.reference,j.contact,j.agent,agentBy(j.agentId)?.person,agentBy(j.agentId)?.phone,agentBy(j.agentId)?.email,j.enquiry,e.bookingRef].join(' ').toLowerCase().includes(q);
+    if(!stageMatch||!(region==='All destinations'||region===j.region||country(j.region)===region))return false;
+    if(!q)return true;
+    const agent=agentBy(j.agentId);
+    return [j.reference,j.contact,j.agent,agent?.person,agent?.phone,agent?.email,j.enquiry,e.bookingRef].join(' ').toLowerCase().includes(q);
   }).sort((a,b)=>b.updated.localeCompare(a.updated)).map(e=>{
     const j=e.job,res=e.result;
     return `<tr data-act="open" data-id="${j.id}"><td><b>${esc(j.agent)}</b><small>${esc(j.reference)} · ${esc(j.channel)}</small></td>
@@ -541,11 +544,12 @@ function ratePrice(r){
 function rateRows(picking=false){
   const val=id=>$(id)?.value||'';
   const q=val('query').trim().toLowerCase(),region=picking?draft.region:val('regionFilter');
+  const kind=val('kind'),approval=val('approval'),regionCountry=country(region);
   const rows=db.rates.filter(x=>
-    (!region||region==='All destinations'||(picking?country(x.region)===country(region):x.region===region))&&
-    (val('kind')==='All services'||x.category===val('kind'))&&
-    (val('approval')==='All states'||tariffState(x)===val('approval'))&&
-    [x.name,x.supplier,x.city,x.source,x.region].join(' ').toLowerCase().includes(q));
+    (!region||region==='All destinations'||(picking?country(x.region)===regionCountry:x.region===region))&&
+    (kind==='All services'||x.category===kind)&&
+    (approval==='All states'||tariffState(x)===approval)&&
+    (!q||[x.name,x.supplier,x.city,x.source,x.region].join(' ').toLowerCase().includes(q)));
   const ids=rows.map(x=>x.id);
   $('matches').textContent=rows.length+' matching rates';
   $('rateList').innerHTML=makeTable([...(picking?[]:['Select']),'Service','Rate / basis','Validity',''],rows.map(r=>
@@ -919,7 +923,12 @@ const transferModes=['As requested','Private (PVT)','Shared (SIC)','Mixed','Not 
 const scopes=['As requested','Land only · no hotel','Include hotels'];
 const sources=['WhatsApp','Email','Call','PDF','Website','Other'];
 const contacts=()=>db.agents||[];
-const agentBy=id=>contacts().find(a=>a.id===id);
+let indexedAgents,agentIndex;
+function agentBy(id){
+  const agents=contacts();
+  if(indexedAgents!==agents){indexedAgents=agents;agentIndex=new Map(agents.map(a=>[a.id,a]));}
+  return agentIndex.get(id);
+}
 const agentName=a=>[a.agency,a.person].filter(Boolean).join(' · ');
 function directory(mode='choose'){
   show('Agents & direct guests',`<div class="pair">${search('contactSearch','Agency, contact, phone, email or city') }

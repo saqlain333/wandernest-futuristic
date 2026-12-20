@@ -2,6 +2,7 @@ import os, json, re
 import groq
 import studio_security as guard
 from pathlib import Path
+from functools import lru_cache
 from collections import deque
 from time import monotonic
 from threading import Lock
@@ -126,6 +127,12 @@ def service_home():
     return RedirectResponse("/studio", status_code=303)
 
 
+@lru_cache(maxsize=1)
+def voucher_template():
+    path = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
+    return path.read_text(encoding="utf-8").replace('<!-- hotel-catalogue -->', hotel_options())
+
+
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
 async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     # A verified administrator may create vouchers too; staff sessions still cannot manage accounts.
@@ -141,8 +148,7 @@ async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_
         valid_password = secrets.compare_digest(credentials.password.encode(), password.encode())
         if not (valid_user and valid_password):
             raise HTTPException(401, "Staff authentication required", headers={"WWW-Authenticate": 'Basic realm="WanderNest Studio"'})
-    page = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
-    return HTMLResponse(page.read_text(encoding="utf-8").replace('<!-- hotel-catalogue -->', hotel_options()).replace('data-pickup-admin="false"','data-pickup-admin="true"' if session_valid(request,"admin") else 'data-pickup-admin="false"').replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
+    return HTMLResponse(voucher_template().replace('data-pickup-admin="false"','data-pickup-admin="true"' if session_valid(request,"admin") else 'data-pickup-admin="false"').replace("</body>", '<form method="post" action="/studio/logout" class="no-print" style="position:fixed;top:8px;right:8px;z-index:1000"><button type="submit">Logout</button></form></body>'), headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"})
 
 
 
