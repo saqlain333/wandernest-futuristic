@@ -106,7 +106,7 @@ function home(tab,filter=''){
     ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
   const starters=`<div class="panel pad"><h3>Start a query</h3><small>Try 3 N Pattaya Coral Alcazar Noong Nooch 3 pax</small><div class="actions blocktop">${btn('Quick estimate','quick','','primary')}${btn('AI Costing','ai')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
   $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
-    btn('Trip workflow','tripQueue')+btn('Reports','reports')+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
+    btn('Trip workflow','tripQueue')+btn('Reports','reports')+'<a class="btn" href="/studio#register">Agent sales</a>'+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
     (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
   if(filter)$('stage').value=filter;
   for(const k of ['find','dest','stage'])$(k).oninput=renderList;
@@ -256,7 +256,15 @@ const templates=[
    [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail, park fee excluded'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
 ];
 const blankLine=(day=1)=>({day,qty:1,nights:1,category:'Activity',basis:'Person',name:'',rate:'',child:'',infant:'',currency:currency(draft.region),capacity:0,vehicle:'',label:'',city:'',supplier:'',rateId:'',separate:false,occupancy:''});
-const getRate=id=>db.rates.find(x=>x.id===id);
+let indexedRates,rateIndex;
+function getRate(id){
+  if(!id)return;
+  if(indexedRates!==db.rates){
+    indexedRates=db.rates;
+    rateIndex=new Map(indexedRates.map(r=>[r.id,r]));
+  }
+  return rateIndex.get(id);
+}
 function fromRate(r,day,label=''){
   const {name,child,infant,basis,category,supplier,currency,rate,city}=r;
   if(!label)label=name.replace(/\s*=\s*[\d,]+(\s*\/pax)?/ig,'').replace(/\s*\d{2,}\s*,\s*\d{2,}/g,'').slice(0,220);

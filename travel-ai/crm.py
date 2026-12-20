@@ -328,6 +328,57 @@ def crm_router(valid, storage=Store):
         html=page().replace('<script>',f'<script nonce="{nonce}">',1)
         return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY.replace('NONCE',nonce)})
 
+    @router.get('/register')
+    @router.post('/register')
+    async def register(request: Request,background: BackgroundTasks):
+        from voucher_book import record,summary
+        from auth_store import StaffStore
+        admin=valid(request,'admin')
+        actor='Admin' if admin else 'Staff' if valid(request,'staff') else ''
+        try:
+            if not actor:
+                who=guard.verify(request,'managed')
+                if who:
+                    actor=next(('Staff · '+u['username'] for u in await StaffStore().list() if u['id']==who and u['active']),'')
+            if not actor:
+                return failure('Sign in to Voucher Studio again.',401)
+            if request.method=='GET':
+                state,_=await load(True)
+                rows=state.get('voucherBook',[])
+                key=request.query_params.get('id')
+                if key:
+                    row=next((r for r in rows if r['id']==key and admin),None)
+                    return reply(row) if row else failure('Booking unavailable.',404)
+                return reply(dict(admin=admin,today=datetime.now(ZONE).date().isoformat(),
+                    agents=[[a['agency'],a['person']] for a in state.get('agents',[]) if a['channel']=='B2B'],
+                    rows=[summary(r) for r in rows] if admin and not request.query_params.get('brief') else []))
+            expected=str(request.base_url).rstrip('/').replace('http://','https://')
+            if request.headers.get('origin')!=expected or request.headers.get('x-wn-crm')!='1':
+                return failure('Invalid request.',403)
+            request.state.operation='Voucher register'
+            payload=json.loads(await limited_body(request,125000))
+            state,revision=await load()
+            state=deepcopy(state)
+            row=record(state,payload,actor,datetime.now(ZONE),admin)
+            async with lock:
+                newrev=await storage().write(state,revision)
+                cache.update(state=state,revision=newrev,time=time.monotonic())
+            background.add_task(storage().backup,state,newrev)
+            return reply(summary(row))
+        except Conflict:
+            cache.clear()
+            return failure('Concurrent update. Check history before retrying.',409)
+        except TooLarge:
+            return failure('Storage limit reached. Booking not saved.',413)
+        except ValidationError as exc:
+            return failure('Check '+str(exc.errors()[0]['loc'][0])+'.')
+        except (KeyError,TypeError,AttributeError,json.JSONDecodeError):
+            return failure('Invalid booking fields.')
+        except ValueError as exc:
+            return failure(str(exc)[:150])
+        except Exception:
+            return failure('Cannot verify save. Check history before retrying.',503)
+
     @router.get('/security')
     async def security(request: Request):
         if not valid(request,'admin'):
@@ -340,7 +391,7 @@ def crm_router(valid, storage=Store):
             return failure('Admin sign-in required.',401)
         try:
             state,revision=await load(True)
-            return reply({**state,'revision':revision,'hotels':HOTELS,'currencies':CURRENCY,
+            return reply({**{k:v for k,v in state.items() if k!='voucherBook'},'revision':revision,'hotels':HOTELS,'currencies':CURRENCY,
                           'regions':REGIONS,'alerts':sum(1 for e in guard.recent() if e['alert']),'today':datetime.now(ZONE).date().isoformat()})
         except Exception as exc:
             logger.error('CRM read unavailable (%s)',type(exc).__name__)
@@ -413,7 +464,7 @@ def crm_router(valid, storage=Store):
                 newrev=await storage().write(state,revision)
                 cache.update(state=state,revision=newrev,time=time.monotonic())
             background.add_task(storage().backup,state,newrev)
-            return reply({**state,'revision':newrev,'focus':focus})
+            return reply({**{k:v for k,v in state.items() if k!='voucherBook'},'revision':newrev,'focus':focus})
         except Conflict:
             return failure('Another session changed the workspace. Reload before saving again.',409)
         except TooLarge:

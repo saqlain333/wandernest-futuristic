@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Voucher Studio</title><style>*{box-sizing:border-box}body{margin:0;background:#102b30;color:#f4e8d2;font:15px system-ui}main{max-width:1100px;margin:auto;padding:24px}h1,h2{font-weight:500}section{border:1px solid #527074;border-radius:16px;padding:20px;margin:16px 0}label{display:block;margin:10px 0}input,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #829b9b}input,textarea{width:100%;background:#173b40;color:white}button{background:#e6d0a6;color:#102b30;cursor:pointer;margin:5px} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}#voucher{background:white;color:#173b40;padding:32px;overflow-wrap:anywhere}#voucher p{white-space:pre-wrap}#voucher h3{border-bottom:1px solid #bbb;padding-bottom:8px}@media print{body,main{background:white;margin:0;padding:0}main>header,form,#actions{display:none}#voucher{border:0;padding:0;margin:0} @page{size:A4;margin:15mm}}#voucher h4{color:#24575b;margin-bottom:4px;break-after:avoid}#voucher p{line-height:1.55}#voucher h3{break-after:avoid}@media print{#voucher h1,#voucher h3{print-color-adjust:exact;-webkit-print-color-adjust:exact}}select{font:inherit;padding:10px;border-radius:8px;background:#173b40;color:white;width:100%}#voucher[data-format=compact] p{margin:5px 0;font-size:13px}#voucher[data-format=detailed] p{line-height:1.8;margin-bottom:16px}#voucher[data-format=detailed] h4{border-top:1px solid #c5a56c;padding-top:12px}#voucher h4{break-after:avoid}#voucher p:last-child{border-top:1px solid #c5a56c;padding-top:12px;text-align:center;font-size:12px}#voucher{color:#172b35;font:13px Arial,sans-serif}#voucher table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px}#voucher th,#voucher td{border:1px solid #d5dce0;padding:7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}#voucher tr{break-inside:avoid}#voucher thead{display:table-header-group}#voucher p:last-child{border-color:#d5dce0}@media print{#voucher th,#voucher h4{print-color-adjust:exact;-webkit-print-color-adjust:exact}#voucher{padding:0}#voucher h3,#voucher h4{break-after:avoid}}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WanderNest Voucher Studio</title><style>*{box-sizing:border-box}body{margin:0;background:#102b30;color:#f4e8d2;font:15px system-ui}main{max-width:1100px;margin:auto;padding:24px}h1,h2{font-weight:500}section{border:1px solid #527074;border-radius:16px;padding:20px;margin:16px 0}label{display:block;margin:10px 0}input,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #829b9b}input,textarea{width:100%;background:#173b40;color:white}button{background:#e6d0a6;color:#102b30;cursor:pointer;margin:5px} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}#voucher{background:white;color:#173b40;padding:32px;overflow-wrap:anywhere}#voucher p{white-space:pre-wrap}@media print{body,main{background:white;margin:0;padding:0}main>header,form,#actions{display:none}#voucher{border:0;padding:0;margin:0} @page{size:A4;margin:15mm}}#voucher p{line-height:1.55}#voucher h3{break-after:avoid}@media print{#voucher h1,#voucher h3{print-color-adjust:exact;-webkit-print-color-adjust:exact}}select{font:inherit;padding:10px;border-radius:8px;background:#173b40;color:white;width:100%}#voucher[data-format=compact] p{margin:5px 0;font-size:13px}#voucher[data-format=detailed] p{line-height:1.8;margin-bottom:16px}#voucher[data-format=detailed] h4{border-top:1px solid #c5a56c;padding-top:12px}#voucher h4{break-after:avoid}#voucher p:last-child{border-top:1px solid #c5a56c;padding-top:12px;text-align:center;font-size:12px}@media print{#voucher th,#voucher h4{print-color-adjust:exact;-webkit-print-color-adjust:exact}#voucher{padding:0}#voucher h3,#voucher h4{break-after:avoid}}
 /* Guest-facing print layout: one grid, fixed columns and stable page flow. */
 #voucher{color:#172f39;background:#fff;font:13px/1.4 Arial,Helvetica,sans-serif;padding:30px;border:1px solid #dbe1e2;border-radius:4px;overflow-wrap:normal}
 #voucher h1{font:700 24px/1.2 Arial,Helvetica,sans-serif;letter-spacing:1.6px;text-align:center;margin:0;padding:4px 0 9px;background:#fff;color:#172f39}
@@ -32,12 +32,54 @@
  #voucher table[data-kind=land] thead{display:none}
  #voucher h3+h4+table[data-kind=land] thead{display:table-header-group}
 }
+
+#register table{width:100%;border-collapse:collapse;font-size:14px}#register td,#register th{padding:9px;text-align:left;border-bottom:1px solid #416369;white-space:nowrap}
+#register th{color:#f2d59b}#register .scroll{overflow:auto;max-height:420px}
+#register button{padding:7px 10px}#register select,#commercial select{width:100%}
+#register [hidden],#commercial[hidden]{display:none!important}
+@media print{#register,#commercial,.no-print{display:none!important}}
 </style></head><body data-pickup-admin="false"><main><header><h1>WanderNest · Voucher Studio</h1><p>Create a travel service voucher from your booking details and activity list.</p></header><section class="no-print"><h2>Import existing voucher</h2>
 <p>PDF up to 10 pages (4 scanned), JPG or PNG · 6 MB max. One booking per file.</p>
 <label>Supplier voucher<input type="file" id="source-file" accept=".pdf,.jpg,.jpeg,.png"></label>
 <label><input type="checkbox" style="width:auto" id="allow-read"> I’m authorised to share this voucher, including guest details, with Groq for AI extraction. Remove sensitive IDs and payment details first.</label>
 <button type="button" id="read-file">Import existing voucher</button>
-<p id="source-status" role="status"></p></section><form id="editor"><section><h2>Paste complete booking</h2><label>Booking message or email<textarea id="booking-paste" rows="9" placeholder="Paste the full booking confirmation, hotels, dates, passengers, inclusions and itinerary here"></textarea></label><button type="button" id="booking-import">Import booking &amp; arrange voucher</button><p id="booking-import-status" role="status" style="white-space:pre-wrap"></p><div id="import-review" hidden><label><input type="checkbox" id="import-confirm" style="width:auto"> I have reviewed the imported services, inclusions and any discrepancies.</label></div></section><section><h2>Booking details</h2><label>Voucher format<select name="format" id="format"><option value="compact">Compact Premium</option><option value="detailed">Detailed</option><option value="hotel">Hotel Only</option></select></label><div class="grid"><label>Guest name<input name="guest" required></label><label>Destination<input name="destination" required></label><label>Passengers<input name="pax" required></label><label>Voucher reference<input name="reference" required></label><label>Arrival<input name="arrival" type="date" required></label><label>Departure<input name="departure" type="date" required></label></div></section><section><h2>Flight details</h2><div class="grid"><label>Arrival flight number<input name="flight0" ></label><label>Arrival airport<input name="flight1" ></label><label>Arrival local time<input name="flight2" type="time"></label><label>Departure flight number<input name="flight3" ></label><label>Departure airport<input name="flight4" ></label><label>Departure local time<input name="flight5" type="time"></label></div><div class="grid"><div><button type="button" id="lookup-Arrival">Retry arrival flight lookup</button><p id="lookup-Arrival-status" role="status" aria-live="polite"></p><div id="lookup-Arrival-options" hidden></div></div><div><button type="button" id="lookup-Departure">Retry departure flight lookup</button><p id="lookup-Departure-status" role="status" aria-live="polite"></p><div id="lookup-Departure-options" hidden></div></div></div><details><summary>Paste confirmed ticket flight details (free)</summary><label>Paste only flight number, airport, local date and time; no passenger or booking information<textarea id="ticket-paste" rows="3" placeholder="Arrival: 6E123 BKK 2027-01-02 10:30&#10;Departure: 6E456 BKK 2027-01-05 14:00"></textarea></label><button type="button" id="ticket-import">Fill from ticket details</button><p id="ticket-status" role="status"></p></details><p>Enter a flight number to autofill the airport and published local time. Travel date is optional for lookup; it is used to verify the exact schedule when provided. Verify against the ticket, or fill the airport and time manually if no result is available. AI web results are suggestions: check the linked source and confirmed ticket before issuing.</p></section><section><h2>Accommodation</h2><div id="hotels"></div><!-- hotel-catalogue --><button type="button" id="add">+ Add hotel</button></section><section><h2>Day-wise itinerary</h2><label>Activities or day-wise itinerary<textarea name="itinerary" rows="8" placeholder="Coral Island\nAlcazar Show\nSafari World"></textarea></label><button type="button" id="smart-arrange">Arrange itinerary automatically</button><p id="smart-status" role="status"></p><div id="pickup-review" hidden style="border:1px solid #c5ab78;border-radius:12px;padding:15px;background:#173b40"><h3 style="margin:0 0 8px">Confirm pickup times</h3><p>Pickup timing is missing for these activities. Enter the confirmed local pickup time, or mark an activity as no pickup required.</p><div id="pickup-questions"></div><button type="button" id="pickup-apply">Apply pickup timings</button><p id="pickup-status" role="status"></p></div><p>Review suggested dates, pickup times and service types before generating the voucher.</p><label>Emergency contact<input name="contact"></label><label>Important instructions<textarea name="notes" rows="3"></textarea></label></section><button>Generate voucher preview</button><p id="error" role="alert"></p></form><div id="actions" hidden><div id="export-review" hidden><p id="review-copy" style="white-space:pre-wrap"></p><label><input type="checkbox" id="export-confirm" style="width:auto"> I have reviewed the imported services, inclusions and discrepancies.</label></div>
+<p id="source-status" role="status"></p></section>
+<section id="register" hidden>
+<button id="reg-toggle" type="button">Voucher history & agent reports</button>
+<div id="reg-body" hidden>
+<h2>Agent business</h2>
+<p>Confirmed Voucher Studio records only. Cancelled bookings are excluded. Each currency is totalled separately.</p>
+<div class="grid" id="filters">
+<label>Date basis<select id="basis"><option value="booked">Booking confirmed</option><option value="arrival">Travel starts</option></select></label>
+<label>Month<input id="month" type="month"></label>
+<label>From<input type="date" id="from"></label><label>Through<input type="date" id="through"></label>
+<label>Agent company<select id="agency-filter"></select></label><label>Destination<select id="dest-filter"></select></label><label>Created by<select id="staff-filter"></select></label>
+</div>
+<button id="all-dates">All dates</button><button id="reg-export">Export to Excel</button><button id="reg-refresh">Refresh</button>
+<p id="reg-status" role="status"></p>
+<div id="summary-grid" class="scroll"></div>
+<h3>Voucher history</h3>
+<label>Find guest, company or reference<input type="search" id="find-voucher"></label>
+<div class="scroll" id="history-grid"></div>
+</div></section>
+<section id="commercial">
+<h2>Internal booking details</h2>
+<p id="saved-ref">Private · excluded from guest vouchers and supplier messages</p>
+<div class="grid">
+<label>Agent company<input id="company" list="companies" maxlength="110" autocomplete="off"></label><datalist id="companies"></datalist>
+<label>Contact person<input id="person" maxlength="90"></label>
+<label>Booking confirmed on<input type="date" id="booked"></label>
+<label>Total pax for report<input id="headcount" type="number" min="1" step="1"></label>
+<label>Currency<select id="money-code"><option>INR</option><option>THB</option><option>USD</option><option>IDR</option></select></label>
+<label>Selling<input type="number" min="0" step="0.01" id="selling"></label>
+<label>Selling basis<select id="sellUnit"><option>Total</option><option>Per person</option></select></label>
+<label>Purchasing<input type="number" min="0" step="0.01" id="purchasing"></label>
+<label>Purchasing basis<select id="buyUnit"><option>Total</option><option>Per person</option></select></label>
+</div>
+<p id="margin" aria-live="polite"></p>
+<small>Generate a preview, then save the confirmed booking below. Save again after changing a supplier message.</small>
+</section>
+<form id="editor"><section><h2>Paste complete booking</h2><label>Booking message or email<textarea id="booking-paste" rows="9" placeholder="Paste the full booking confirmation, hotels, dates, passengers, inclusions and itinerary here"></textarea></label><button type="button" id="booking-import">Import booking &amp; arrange voucher</button><p id="booking-import-status" role="status" style="white-space:pre-wrap"></p><div id="import-review" hidden><label><input type="checkbox" id="import-confirm" style="width:auto"> I have reviewed the imported services, inclusions and any discrepancies.</label></div></section><section><h2>Booking details</h2><label>Voucher format<select name="format" id="format"><option value="compact">Compact Premium</option><option value="detailed">Detailed</option><option value="hotel">Hotel Only</option></select></label><div class="grid"><label>Guest name<input name="guest" required></label><label>Destination<input name="destination" required></label><label>Passengers<input name="pax" required></label><label>Voucher reference<input name="reference" required></label><label>Arrival<input name="arrival" type="date" required></label><label>Departure<input name="departure" type="date" required></label></div></section><section><h2>Flight details</h2><div class="grid"><label>Arrival flight number<input name="flight0" ></label><label>Arrival airport<input name="flight1" ></label><label>Arrival local time<input name="flight2" type="time"></label><label>Departure flight number<input name="flight3" ></label><label>Departure airport<input name="flight4" ></label><label>Departure local time<input name="flight5" type="time"></label></div><div class="grid"><div><button type="button" id="lookup-Arrival">Retry arrival flight lookup</button><p id="lookup-Arrival-status" role="status" aria-live="polite"></p><div id="lookup-Arrival-options" hidden></div></div><div><button type="button" id="lookup-Departure">Retry departure flight lookup</button><p id="lookup-Departure-status" role="status" aria-live="polite"></p><div id="lookup-Departure-options" hidden></div></div></div><details><summary>Paste confirmed ticket flight details (free)</summary><label>Paste only flight number, airport, local date and time; no passenger or booking information<textarea id="ticket-paste" rows="3" placeholder="Arrival: 6E123 BKK 2027-01-02 10:30&#10;Departure: 6E456 BKK 2027-01-05 14:00"></textarea></label><button type="button" id="ticket-import">Fill from ticket details</button><p id="ticket-status" role="status"></p></details><p>Enter a flight number to autofill the airport and published local time. Travel date is optional for lookup; it is used to verify the exact schedule when provided. Verify against the ticket, or fill the airport and time manually if no result is available. AI web results are suggestions: check the linked source and confirmed ticket before issuing.</p></section><section><h2>Accommodation</h2><div id="hotels"></div><!-- hotel-catalogue --><button type="button" id="add">+ Add hotel</button></section><section><h2>Day-wise itinerary</h2><label>Activities or day-wise itinerary<textarea name="itinerary" rows="8" placeholder="Coral Island\nAlcazar Show\nSafari World"></textarea></label><button type="button" id="smart-arrange">Arrange itinerary automatically</button><p id="smart-status" role="status"></p><div id="pickup-review" hidden style="border:1px solid #c5ab78;border-radius:12px;padding:15px;background:#173b40"><h3 style="margin:0 0 8px">Confirm pickup times</h3><p>Pickup timing is missing for these activities. Enter the confirmed local pickup time, or mark an activity as no pickup required.</p><div id="pickup-questions"></div><button type="button" id="pickup-apply">Apply pickup timings</button><p id="pickup-status" role="status"></p></div><p>Review suggested dates, pickup times and service types before generating the voucher.</p><label>Emergency contact<input name="contact"></label><label>Important instructions<textarea name="notes" rows="3"></textarea></label></section><button>Generate voucher preview</button><p id="error" role="alert"></p></form><div id="actions" hidden><button id="record-save" type="button">Save confirmed booking</button><button id="fresh-booking" type="button">New booking</button><p role="status" id="record-state"></p><div id="export-review" hidden><p id="review-copy" style="white-space:pre-wrap"></p><label><input type="checkbox" id="export-confirm" style="width:auto"> I have reviewed the imported services, inclusions and discrepancies.</label></div>
 <button type="button" id="download-pdf">Download PDF</button> <button type="button" id="print">Print / Save PDF</button><p id="export-status" role="status"></p><button type="button" id="request-open">Generate Booking Request</button>
 <section id="request-panel" hidden>
 <h2>Supplier booking request</h2>
@@ -407,6 +449,7 @@ function reviewFile(data, fallback){
  $('ticket-status').textContent=$('smart-status').textContent=$('error').textContent='';
  for(const id of ['booking-paste','ticket-paste'])$(id).value='';
  fields.notes=notes.join('\n');fields.contact='';
+ window.resetRegister();delete sectors.Arrival;delete sectors.Departure;
  const form=$('editor');
  for(const [key,value] of Object.entries(fields))form.elements.namedItem(key).value=value;
  $('hotels').replaceChildren();
@@ -511,6 +554,7 @@ $('booking-import').onclick=()=>{
  const data=bookingImport(raw);
  if(!data.destination&&!data.hotels.length&&!data.itinerary)return status.textContent='Could not identify booking details. Nothing has been changed.';
  if([...$('hotels').querySelectorAll('input')].some(x=>x.value)||document.querySelector('[name=itinerary]').value){if(!window.confirm('Replace existing booking fields with this booking message?'))return;}
+ window.resetRegister();
  const set=(name,value)=>{document.querySelector('[name='+name+']').value=value||''};
  for(const key of ['destination','guest','reference','pax','arrival','departure'])set(key,data[key]);
  for(let i=0;i<6;i++)set('flight'+i,'');for(const name of ['arrival','departure','flight0','flight3'])document.querySelector('[name='+name+']').dispatchEvent(new Event('input',{bubbles:true}));
@@ -545,7 +589,200 @@ function guestServiceRow(raw){
  return service?[time,service]:null;
 }
 function guestNotes(raw){return String(raw||'').split('\n').filter(x=>! /^\s*To confirm:\s*(?:.+(?:scheduled|inclusions|review:).*)$/i.test(x)).join('\n').trim()}
-$('editor').onsubmit=async e=>{e.preventDefault();if(normalizationBusy||applyingPickups)return;const f=new FormData(e.target),a=f.get('arrival'),d=f.get('departure');const nights=(Date.parse(d)-Date.parse(a))/86400000;const hotels=[...$('hotels').children].map(r=>[...r.querySelectorAll('input')].map(i=>i.value));$('voucher').hidden=true;$('actions').hidden=true;const fail=t=>$('error').textContent=t;if(!Number.isInteger(nights)||nights<=0)return fail('Departure must follow arrival.');if(hotels.some(h=>h[1]<a||h[2]>d||h[2]<=h[1]))return fail('Check hotel dates against travel dates.');let days=[];if(f.get('format')!=='hotel'){if(nights>90)return fail('Enter travel dates within 90 nights.');const plan=parseDayPlan(f.get('itinerary'),nights+1);if(!plan||(!plan.error&&/\b(?:then|after that|next day|pehle|phir|agle din|uske baad|followed by)\b/i.test(f.get('itinerary')))){if(!await prepareItinerary())return fail($('smart-status').textContent||'Enter a valid itinerary.');const prepared=parseDayPlan(document.querySelector('[name=itinerary]').value,nights+1);if(!prepared||prepared.error)return fail(prepared?.error||'Review the arranged itinerary.');days=prepared.groups;}else {if(plan.error)return fail(plan.error);days=plan.groups;}const checked=reviewPickups(days,true);if(!checked)return;days=checked;}else closePickupReview();$('error').textContent='';const v=$('voucher');v.replaceChildren();v.dataset.format=f.get('format');const add=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;v.append(el)};const table=(headers,rows,kind)=>{const t=document.createElement('table');t.dataset.kind=kind;const widths={booking:[30,70],flight:[24,24,26,26],hotel:[35,13,13,17,10,12],land:[24,76]}[kind];const cg=document.createElement('colgroup');widths.forEach(w=>{const col=document.createElement('col');col.style.width=w+'%';cg.append(col)});t.append(cg);const head=t.createTHead().insertRow();headers.forEach(x=>{const th=document.createElement('th');th.textContent=x;head.append(th)});const body=t.createTBody();rows.forEach(row=>{const tr=body.insertRow();row.forEach(x=>{tr.insertCell().textContent=x||'—'})});v.append(t)};add('h1',f.get('format')==='hotel'?'HOTEL CONFIRMATION':'TRAVEL SERVICE VOUCHER');add('h2',f.get('destination')+' | '+nights+' Nights / '+(nights+1)+' Days');add('h3','BOOKING DETAILS');table(['Field','Details'],[['Booking reference',f.get('reference')],['Guest name',f.get('guest')],['Total pax',f.get('pax')],['Travel dates',voucherDate(a)+' to '+voucherDate(d)]],'booking');if([0,1,2,3,4,5].some(i=>f.get('flight'+i))){add('h3','FLIGHT DETAILS');table(['Sector','Airport','Flight','Local time'],[['Arrival',f.get('flight1'),f.get('flight0'),f.get('flight2')],['Departure',f.get('flight4'),f.get('flight3'),f.get('flight5')]],'flight')}add('h3','HOTEL DETAILS');table(['Hotel','Check-in','Check-out','Room','Meal plan','City'],hotels.map(h=>[h[0],voucherDate(h[1]),voucherDate(h[2]),h[3].replace(/\broom\(s\)\s*-\s*category not specified\b/i,'rooms'),h[4],h[5]]),'hotel');if(f.get('format')!=='hotel'){add('h3','LAND PART');days.forEach((x,i)=>{const day=new Date(Date.parse(a)+i*86400000).toISOString().slice(0,10);add('h4','DAY '+String(i+1).padStart(2,'0')+'  |  '+voucherDate(day));const rows=x.map(guestServiceRow).filter(Boolean);table(['Pickup time','Service details'],rows.length?rows:[['—','No service specified']],'land')})}add('h3','IMPORTANT NOTES');add('p',guestNotes(f.get('notes'))||'All timings are in local time.');if(f.get('contact')?.trim()){add('h3','EMERGENCY CONTACT');add('p',f.get('contact'))}v.hidden=false;showExport();prepareSupplier(f,hotels,days)};
+$('editor').onsubmit=async e=>{e.preventDefault();if(normalizationBusy||applyingPickups)return;const f=new FormData(e.target),a=f.get('arrival'),d=f.get('departure');const nights=(Date.parse(d)-Date.parse(a))/86400000;const hotels=[...$('hotels').children].map(r=>[...r.querySelectorAll('input')].map(i=>i.value));$('voucher').hidden=true;$('actions').hidden=true;const fail=t=>$('error').textContent=t;if(!Number.isInteger(nights)||nights<=0)return fail('Departure must follow arrival.');if(hotels.some(h=>h[1]<a||h[2]>d||h[2]<=h[1]))return fail('Check hotel dates against travel dates.');let days=[];if(f.get('format')!=='hotel'){if(nights>90)return fail('Enter travel dates within 90 nights.');const plan=parseDayPlan(f.get('itinerary'),nights+1);if(!plan||(!plan.error&&/\b(?:then|after that|next day|pehle|phir|agle din|uske baad|followed by)\b/i.test(f.get('itinerary')))){if(!await prepareItinerary())return fail($('smart-status').textContent||'Enter a valid itinerary.');const prepared=parseDayPlan(document.querySelector('[name=itinerary]').value,nights+1);if(!prepared||prepared.error)return fail(prepared?.error||'Review the arranged itinerary.');days=prepared.groups;}else {if(plan.error)return fail(plan.error);days=plan.groups;}const checked=reviewPickups(days,true);if(!checked)return;days=checked;}else closePickupReview();$('error').textContent='';const v=$('voucher');v.replaceChildren();v.dataset.format=f.get('format');const add=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;v.append(el)};const table=(headers,rows,kind)=>{const t=document.createElement('table');t.dataset.kind=kind;const widths={booking:[30,70],flight:[24,24,26,26],hotel:[35,13,13,17,10,12],land:[24,76]}[kind];const cg=document.createElement('colgroup');widths.forEach(w=>{const col=document.createElement('col');col.style.width=w+'%';cg.append(col)});t.append(cg);const head=t.createTHead().insertRow();headers.forEach(x=>{const th=document.createElement('th');th.textContent=x;head.append(th)});const body=t.createTBody();rows.forEach(row=>{const tr=body.insertRow();row.forEach(x=>{tr.insertCell().textContent=x||'—'})});v.append(t)};add('h1',f.get('format')==='hotel'?'HOTEL CONFIRMATION':'TRAVEL SERVICE VOUCHER');add('h2',f.get('destination')+' | '+nights+' Nights / '+(nights+1)+' Days');add('h3','BOOKING DETAILS');table(['Field','Details'],[['Booking reference',f.get('reference')],['Guest name',f.get('guest')],['Total pax',f.get('pax')],['Travel dates',voucherDate(a)+' to '+voucherDate(d)]],'booking');if([0,1,2,3,4,5].some(i=>f.get('flight'+i))){add('h3','FLIGHT DETAILS');table(['Sector','Airport','Flight','Local time'],[['Arrival',f.get('flight1'),f.get('flight0'),f.get('flight2')],['Departure',f.get('flight4'),f.get('flight3'),f.get('flight5')]],'flight')}add('h3','HOTEL DETAILS');table(['Hotel','Check-in','Check-out','Room','Meal plan','City'],hotels.map(h=>[h[0],voucherDate(h[1]),voucherDate(h[2]),h[3].replace(/\broom\(s\)\s*-\s*category not specified\b/i,'rooms'),h[4],h[5]]),'hotel');if(f.get('format')!=='hotel'){add('h3','LAND PART');days.forEach((x,i)=>{const day=new Date(Date.parse(a)+i*86400000).toISOString().slice(0,10);add('h4','DAY '+String(i+1).padStart(2,'0')+'  |  '+voucherDate(day));const rows=x.map(guestServiceRow).filter(Boolean);table(['Pickup time','Service details'],rows.length?rows:[['—','No service specified']],'land')})}add('h3','IMPORTANT NOTES');add('p',guestNotes(f.get('notes'))||'All timings are in local time.');if(f.get('contact')?.trim()){add('h3','EMERGENCY CONTACT');add('p',f.get('contact'))}v.hidden=false;showExport();prepareSupplier(f,hotels,days);window.registerPreview(f,hotels,days)};
+function registerGroups(rows){
+ const groups=new Map(),totals=new Map();
+ for(const r of rows){
+  if(r.cancelled)continue;
+  for(const map of [groups,totals]){
+   const key=map===groups?JSON.stringify([r.company.toLowerCase(),r.currency]):r.currency;
+   if(!map.has(key))map.set(key,{company:map===groups?r.company:'Total',currency:r.currency,count:0,pax:0,sale:0,cost:0});
+   const g=map.get(key);g.count++;g.pax+=r.pax;g.sale+=r.sale;g.cost+=r.cost;
+  }
+ }
+ return [...groups.values(),...totals.values()];
+}
+function reportRows(rows,filter){
+ return rows.filter(r=>r[filter.basis]>=filter.from&&r[filter.basis]<=filter.through&&
+  ['company','destination','actor'].every(k=>!filter[k]||r[k]===filter[k]));
+}
+function excelBook(tables){
+ const esc=x=>String(x).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ return '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+
+ tables.map(([name,rows])=>'<Worksheet ss:Name="'+name+'"><Table>'+rows.map(row=>'<Row>'+row.map(x=>'<Cell><Data ss:Type="'+(typeof x==='number'?'Number':'String')+'">'+esc(x)+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet>').join('')+'</Workbook>';
+}
+function registerPax(text){
+ const counts=text.match(/\d+/g)||[];
+ if(counts.length===1)return +counts[0];
+ const parts=[...text.matchAll(/(\d+)\s*(?:adults?|children|child|infants?|kids?|adt|chd|inf)\b/gi)];
+ return parts.length===counts.length&&parts.length?parts.reduce((n,m)=>n+Number(m[1]),0):'';
+}
+(()=>{
+ let data={rows:[],agents:[]},current=null,snapshot=null,restored=null,report=[],groups=[],saving=false;
+ const read=id=>$(id).value.trim(),say=(id,msg)=>$(id).textContent=msg;
+ const cash=n=>(n/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const endpoint='/studio/crm/register';
+ async function api(body,id,brief=false){
+  const res=await fetch(endpoint+(id?'?id='+encodeURIComponent(id):brief?'?brief=1':''),body?{method:'POST',headers:{'Content-Type':'application/json','X-WN-CRM':'1'},body:JSON.stringify(body)}:{cache:'no-store'});
+  const result=await res.json();
+  if(!res.ok)throw Error(result.error||'Register unavailable.');
+  return result;
+ }
+ function button(title,fn){
+  const b=document.createElement('button');b.type='button';b.textContent=title;
+  b.onclick=()=>Promise.resolve().then(fn).catch(e=>say('reg-status',e.message));return b;
+ }
+ function grid(id,headers,rows){
+  const table=document.createElement('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+  for(const h of headers){const th=document.createElement('th');th.textContent=h;head.append(th)}
+  for(const values of rows){
+   const tr=body.insertRow();
+   for(const x of values)tr.insertCell().append(x);
+  }
+  if(!rows.length)body.insertRow().insertCell().textContent='No matching records';
+  $(id).replaceChildren(table);
+ }
+ const headers=['Company','Currency','Bookings','Pax','Selling','Purchasing','Profit'];
+ function render(){
+  let from=read('from')||'',through=read('through')||'9999-12-31';
+  if(read('month')){from=read('month')+'-01';through=read('month')+'-31'}
+  report=reportRows(data.rows,{from,through,basis:read('basis'),company:read('agency-filter'),destination:read('dest-filter'),actor:read('staff-filter')});
+  groups=registerGroups(report);
+  say('reg-status',through<from?'Check the date range.':'Click a company to see its bookings below.');
+  grid('summary-grid',headers,groups.map(g=>[g.count&&data.rows.some(r=>r.company===g.company)?button(g.company,()=>{$('agency-filter').value=g.company;$('find-voucher').value='';render()}):g.company,g.currency,g.count,g.pax,cash(g.sale),cash(g.cost),cash(g.sale-g.cost)]));
+  historyList();
+ }
+ function historyList(){
+  const q=read('find-voucher').toLowerCase();
+  const rows=report.filter(r=>[r.guest,r.company,r.reference,r.id].join(' ').toLowerCase().includes(q));
+  grid('history-grid',['Record','Guest','Company','Booked','Arrival','Pax','Staff','Status','Actions'],rows.slice(0,100).map(r=>{
+   const actions=document.createElement('div');
+   if(!r.cancelled)actions.append(button('Open / PDF',()=>open(r,false)));
+   actions.append(button('Duplicate',()=>open(r,true)));
+   if(!r.cancelled)actions.append(button('Cancel booking',async()=>{
+    if(!confirm('Cancel '+r.reference+' for '+r.guest+'? This removes it from totals.'))return;
+    await api({id:r.id,version:r.version,cancel:true});await refresh();
+   }));
+   return [r.reference+' · '+r.id.slice(0,8),r.guest,r.company,r.booked,r.arrival,r.pax,r.actor,r.cancelled?'Cancelled':'Confirmed',actions];
+  }));
+  if(rows.length>100)$('history-grid').append('Showing first 100. Narrow the search to find older vouchers.');
+ }
+ function populate(){
+  $('companies').replaceChildren(...[...new Set(data.agents.map(a=>a[0]))].map(x=>new Option(x,x)));
+  if(!data.admin)return;
+  $('register').hidden=false;
+  for(const [id,k] of [['agency-filter','company'],['dest-filter','destination'],['staff-filter','actor']]){
+   const prior=read(id),choices=[...new Set(data.rows.map(r=>r[k]))].sort();
+   $(id).replaceChildren(new Option('All',''),...choices.map(x=>new Option(x,x)));
+   if(choices.includes(prior))$(id).value=prior;
+  }
+  if(!$('reg-body').hidden)render();
+ }
+ async function refresh(brief=false){
+  data=await api(null,null,brief);
+  if(!read('booked'))$('booked').value=data.today;
+  populate();
+ }
+ $('reg-toggle').onclick=()=>{$('reg-body').hidden=!$('reg-body').hidden;if(!$('reg-body').hidden)refresh().catch(e=>say('reg-status',e.message))};
+ $('reg-refresh').onclick=()=>refresh().catch(e=>say('reg-status',e.message));
+ $('filters').onchange=e=>{
+  if(e.target.id==='month')$('from').value=$('through').value='';
+  if(['from','through'].includes(e.target.id))$('month').value='';
+  render();
+ };
+ $('all-dates').onclick=()=>{$('from').value=$('through').value=$('month').value='';render()};
+ $('find-voucher').oninput=historyList;
+ $('reg-export').onclick=()=>{
+  const xml=excelBook([['Agent summary',[headers,...groups.map(g=>[g.company,g.currency,g.count,g.pax,g.sale/100,g.cost/100,(g.sale-g.cost)/100])]],
+   ['Confirmed vouchers',[['Reference','Company','Guest','Booked','Arrival','Destination','Staff','Pax','Currency','Selling','Purchasing','Profit'],...report.filter(r=>!r.cancelled).map(r=>[r.reference,r.company,r.guest,r.booked,r.arrival,r.destination,r.actor,r.pax,r.currency,r.sale/100,r.cost/100,(r.sale-r.cost)/100])]]]);
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.ms-excel'}));link.download='Agent-report.xml';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+ };
+ $('company').onchange=()=>{$('person').value=data.agents.find(a=>a[0].toLowerCase()===read('company').toLowerCase())?.[1]||''};
+ function margin(){
+  const amount=(id,unit)=>Math.round(Number(read(id))*100)*(read(unit)==='Total'?1:Number(read('headcount')));
+  const sale=amount('selling','sellUnit'),cost=amount('purchasing','buyUnit');
+  say('margin',read('selling')&&read('purchasing')&&read('headcount')?read('money-code')+' · Selling '+cash(sale)+' · Purchasing '+cash(cost)+' · Profit '+cash(sale-cost):'Enter both amounts and total pax to see profit.');
+ }
+ $('commercial').oninput=margin;
+ const paxField=document.querySelector('[name=pax]');
+ paxField.addEventListener('input',()=>{$('headcount').value=registerPax(paxField.value);margin()});
+ function reset(){
+  current=restored=snapshot=null;
+  for(const k of ['company','person','selling','purchasing','headcount'])$(k).value='';
+  $('booked').value=data.today||'';$('sellUnit').value=$('buyUnit').value='Total';
+  say('saved-ref','New booking · private');say('record-state','');margin();
+ }
+ $('fresh-booking').onclick=()=>{if(confirm('Clear this form and start a new booking?'))location.assign('/studio')};
+ window.resetRegister=reset;
+ async function open(row,duplicate){
+  if(saving||!confirm('Replace the current form with this saved voucher? Unsaved edits will be lost.'))return;
+  const r=await api(null,row.id);
+  reset();current=duplicate?null:r;restored=duplicate?null:r;
+  $('actions').hidden=$('voucher').hidden=$('import-review').hidden=true;
+  $('booking-paste').value='';$('booking-import-status').textContent='';
+  for(const key of ['arrival','departure','flight0','flight3']){
+   const el=document.querySelector('[name='+key+']');el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  $('ticket-paste').value='';$('ticket-status').textContent='';$('source-status').textContent='';
+  for(const [k,v] of Object.entries(r.fields))$('editor').elements.namedItem(k).value=v;
+  $('hotels').replaceChildren();
+  for(const h of r.hotels){addHotel();$('hotels').lastElementChild.querySelectorAll('input').forEach((input,i)=>input.value=h[i])}
+  $('company').value=r.company;$('person').value=r.person;$('money-code').value=r.currency;
+  $('headcount').value=r.pax;
+  if(!duplicate){
+   for(const k of ['selling','purchasing','sellUnit','buyUnit','booked'])$(k).value=r[k];
+   say('saved-ref','Editing '+r.reference+' · '+r.id.slice(0,8)+' · '+r.actor);
+  }else{
+   $('editor').elements.namedItem('reference').value='';
+   say('saved-ref','Duplicate · enter a new reference and check all guest details.');
+  }
+  margin();$('commercial').scrollIntoView();
+  if(!duplicate)$('editor').requestSubmit();
+ }
+ window.registerPreview=(f,hotels,days)=>{
+  const fields=Object.fromEntries(f);
+  if(days.length)fields.itinerary=days.map((group,i)=>'Day '+(i+1)+'\n'+group.join('\n')).join('\n');
+  if(!read('headcount'))$('headcount').value=registerPax(fields.pax);
+  if(!current)current={id:crypto.randomUUID().replaceAll('-',''),version:0};
+  snapshot={fields,hotels};
+  if(restored){
+   supplierTrip.hotels.forEach((h,i)=>{if(restored.owners[i])h.owner=restored.owners[i]});
+   for(const [k,text] of Object.entries(restored.messages))supplierTrip.drafts.set(k,{text,tags:'',edited:true});
+   restored=null;
+  }
+  $('record-save').textContent=current.version?'Update confirmed booking':'Save confirmed booking';
+  say('record-state','Preview only · save to register this version.');margin();
+ };
+ $('record-save').onclick=async()=>{
+  if(!canExport()||!snapshot||saving)return;
+  const pax=Number(read('headcount')),known=registerPax(snapshot.fields.pax);
+  if(!read('company')||!read('booked')||!read('selling')||!read('purchasing')||!Number.isInteger(pax)||pax<1||known&&known!==pax){
+   say('record-state','Check company, confirmation date, selling, purchasing and matching total pax.');
+   $('commercial').scrollIntoView();return;
+  }
+  if(current.version&&!confirm('Update the saved booking '+current.reference+' for '+current.guest+'?'))return;
+  const payload={id:current.id,version:current.version,...snapshot,pax,currency:read('money-code'),
+   messages:Object.fromEntries([...supplierTrip.drafts].map(([k,d])=>[k,d.text])),owners:supplierTrip.hotels.map(h=>h.owner)};
+  for(const k of ['company','person','booked','selling','purchasing','sellUnit','buyUnit'])payload[k]=read(k);
+  saving=true;$('record-save').disabled=true;say('record-state','Saving…');
+  try{
+   const row=await api(payload);
+   if(current?.id===row.id){
+    current=row;say('record-state','Saved · '+row.id.slice(0,8)+' · version '+row.version);
+    say('saved-ref','Editing '+row.reference+' · '+row.id.slice(0,8)+' · '+row.actor);
+    $('record-save').textContent='Update confirmed booking';
+   }
+   if(data.admin)data.rows=[row,...data.rows.filter(r=>r.id!==row.id)];
+   if(!data.agents.some(a=>a[0]===row.company))data.agents.push([row.company,row.person]);
+   populate();
+  }catch(e){say('record-state',e.message)}
+  finally{saving=false;$('record-save').disabled=false}
+ };
+ refresh(location.hash!=='#register').then(()=>{
+  if(location.hash==='#register'&&data.admin){$('month').value=data.today.slice(0,7);$('reg-body').hidden=false;render();$('register').scrollIntoView()}
+ }).catch(()=>say('saved-ref','Register unavailable. Sign in to save. PDF tools remain available.'));
+})();
+
 // Compose A4 pages from the guest preview only. No booking data leaves the browser.
 function voucherPdf(preview){
  const canvas=document.createElement('canvas');

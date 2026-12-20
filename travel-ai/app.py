@@ -121,6 +121,11 @@ from fastapi import Depends, HTTPException
 import secrets
 _studio_auth = HTTPBasic(auto_error=False)
 
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def service_home():
+    return RedirectResponse("/studio", status_code=303)
+
+
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
 async def studio(request: Request, credentials: HTTPBasicCredentials = Depends(_studio_auth)):
     # A verified administrator may create vouchers too; staff sessions still cannot manage accounts.
