@@ -283,7 +283,7 @@ async def limited_body(request,maximum):
     return bytes(raw)
 
 
-def crm_router(valid, storage=Store):
+def crm_router(valid, storage=Store, planner=None):
     @asynccontextmanager
     async def lifecycle(_app):
         # Verify the actual deployed read/decrypt path, without delaying other tools.
@@ -320,6 +320,11 @@ def crm_router(valid, storage=Store):
                 state,rev=await storage().read()
                 cache.update(state=state,revision=rev,time=time.monotonic())
             return cache['state'],cache['revision']
+
+    if planner is not None:
+        @router.post('/plan')
+        async def plan(request: Request):
+            return await planner(request, load)
 
     @router.head('')
     @router.get('')

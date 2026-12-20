@@ -1034,7 +1034,9 @@ function openAutomaticPlan(plan,values){
     adults:plan.adults,children:plan.children,infants:plan.infants});
   if(plan.suggested){draft.scope=scopes[1];draft.terms='Land only. Accommodation and flights excluded. Suggested sightseeing and leisure days; confirm inclusions and timings.';}
   draft.lines=automaticLines(plan,values);
+  if(plan.referenceInfo){const h=plan.referenceInfo;draft.notes=[draft.notes,'AI itinerary references: '+h.savedVouchers+' saved vouchers, '+h.referenceItineraries+' reference itineraries. Current supplier tariffs only; confirm unmatched services.'].filter(Boolean).join('\n');}
   dirty=true;editor();
+  if(plan.referenceInfo)notify('AI consulted '+plan.referenceInfo.savedVouchers+' saved vouchers and '+plan.referenceInfo.referenceItineraries+' reference itineraries.');
 }
 
 function matchingRates(region,name){
@@ -1145,7 +1147,7 @@ function intake(ai,f={}){
     ${field('Route in travel order','route',f.route,'text','wide','Bangkok 2N, Phuket 3N')}
 
     <small class="wide" id="localTip"></small></div>
-    <p id="aiTip" class="wide hint">Check PDF text before sending. Remove names, contacts, IDs and rates. Groq receives the request, destination and transfer preferences. Include cities, nights and guest counts.</p></div>`,
+    <p id="aiTip" class="wide hint">Check PDF text before sending. Remove names, contacts, IDs and rates. AI checks anonymized voucher itinerary patterns and available service names; current rates are matched inside CRM. Include cities, nights and guest counts.</p></div>`,
     async values=>{
       const form=$('modalForm');
       if(form.dataset.pending)return;
@@ -1158,7 +1160,7 @@ function intake(ai,f={}){
         Object.assign(values,counts);
         values.pax=paxTotal(counts);
       }else if(!useAI)throw Error('Enter Number of pax or include it in the query.');
-      if(!manual){
+      if(!manual&&!useAI){
         const bali=baliShort(values,counts);
         if(bali){openAutomaticPlan(bali,values);return}
         const quick=pattayaShort(values);
@@ -1174,13 +1176,30 @@ function intake(ai,f={}){
       }
       form.dataset.pending='1';
       try{
-        if(useAI)$('error').textContent='Preparing itinerary…';
+        if(useAI)$('error').textContent='Checking voucher history and preparing itinerary…';
         const text=values.text+(counts?'\nConfirmed counts override request: '+counts.adults+' adults, '+counts.children+' children, '+counts.infants+' infants.':'')+'\nPreferences for this query only: Airport transfers '+values.airportMode+', hotel transfers '+values.hotelMode+', sightseeing transfers '+values.tourMode+', package '+values.scope+'. Respect explicit exclusions.';
         const plan=useAI?await request({text,region:values.region},null,'plan'):pastePlan(values);
         if(form!==$('modalForm')||!$('dialog').open)return;
         Object.assign(plan,counts||paxCounts(values,plan));
-        if(useAI)openAutomaticPlan(plan,values);else reviewPlan(plan,values,false);
-      }catch(e){if(form===$('modalForm')&&$('dialog').open)notify(e.message)}
+        if(useAI){
+          // Preserve exact, fully understood Pattaya enquiries and their established tariff rules.
+          const quick=pattayaShort(values);
+          if(quick){openPattaya(quick,values);const h=plan.referenceInfo;if(h){draft.notes+='\nAI consulted '+h.savedVouchers+' saved vouchers and '+h.referenceItineraries+' reference itineraries; exact requested tours kept.';notify('Voucher history checked; requested Pattaya services retained.');}return;}
+          // For a route-only Bali request, preserve the working rate-based template
+          // if the historical suggestion would leave services unpriced.
+          const bali=baliShort(values,counts);
+          if(bali&&automaticLines(plan,values).some(l=>!l.rateId&&!['Inter-hotel'].includes(l.category))&&
+            automaticLines(bali,values).every(l=>l.rateId||l.category==='Inter-hotel')){
+            openAutomaticPlan({...bali,referenceInfo:plan.referenceInfo},values);
+            draft.notes+='\nHistorical suggestion had unmatched tariffs; used the complete rate-based route template instead.';
+            notify('Voucher history checked. Used the priceable Bali template because some suggested services lacked a tariff.');return;
+          }
+          openAutomaticPlan(plan,values);
+        }else reviewPlan(plan,values,false);
+      }catch(e){if(form===$('modalForm')&&$('dialog').open){
+        if(useAI){const bali=baliShort(values,counts),quick=pattayaShort(values);
+          if(bali||quick){if(bali)openAutomaticPlan(bali,values);else openPattaya(quick,values);draft.notes=[draft.notes,'Voucher-based AI unavailable; local rate-based fallback.'].filter(Boolean).join('\n');notify('Voucher AI unavailable. Local costing opened instead.');return;}}
+        notify(e.message);}}
       finally{delete form.dataset.pending}
     },'Review services',true);
   const form=$('modalForm'),submit=form.querySelector('button[type=submit]');

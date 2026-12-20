@@ -433,14 +433,14 @@ def studio_logout(request: Request):
 
 # Private operations only. The public planner never receives CRM data.
 from crm_assistant import propose
+from crm_history import context as itinerary_context
 from crm import crm_router, limited_body, failure, reply
 from crm_store import TooLarge
 
 _draft_slots=deque()
 
 
-@app.post('/studio/crm/plan',include_in_schema=False)
-async def plan_quote(request: Request):
+async def plan_quote(request: Request, load):
     if not session_valid(request,'admin'):
         return failure('Admin sign-in required.',401)
     if (request.headers.get('origin')!=str(request.base_url).rstrip('/').replace('http://','https://')
@@ -466,13 +466,16 @@ async def plan_quote(request: Request):
         return failure('Try again in a minute or use Paste Itinerary.',429)
     _draft_slots.append(now)
     try:
+        state,_=await load()
+        references,hints,info=itinerary_context(state,region,text.split('\nConfirmed counts override request:',1)[0].split('\nPreferences for this query only:',1)[0])
         async with groq.AsyncGroq(api_key=os.environ['GROQ_API_KEY'],base_url='https://api.groq.com/',timeout=25,max_retries=0) as client:
-            return reply(await propose(client,os.environ['GROQ_MODEL'],region,text))
+            result=await propose(client,os.environ['GROQ_MODEL'],region,text,references,hints)
+            return reply(dict(result,referenceInfo=info))
     except Exception:
         return failure('Could not build a safe draft. Check cities and nights, or use Paste Itinerary.',502)
 
 
-app.include_router(crm_router(session_valid))
+app.include_router(crm_router(session_valid,planner=plan_quote))
 
 import asyncio
 import sys
