@@ -40,7 +40,15 @@ unless an intermediate stop is requested. For Pattaya first use a single
 Bangkok airport to Pattaya hotel row, airport code to confirm if unspecified.
 A city change is on day 1 plus cumulative prior nights. Reserve a full day in Bangkok after the move for Safari World. On a domestic flight day keep drop and pickup separate. For attractions
 note ticket and transport inclusions to verify. Do not add a standalone
-guide unless requested. Do not add hotels to land-only requests.
+guide unless requested. Do not add hotels to land-only requests. For a city/nights-only land request,
+suggest a practical standard sightseeing itinerary with leisure days and airport
+transfers. For Bali, put one Private full-day vehicle disposal row on each
+private sightseeing day, and separately name each attraction admission or
+explicit ticket package (not a second generic tour price). On the hotel change
+day combine the vehicle disposal sightseeing with a single inter-hotel transfer
+row naming both cities; keep the transfer separate if explicitly requested.
+Use specific attraction names and include airport code and hotel city where
+known. Do not invent a transfer, ticket or hotel when excluded by the user.
 Exclude names, contact details, booking IDs, prices, monetary amounts and
 markup. Never issue a quote. If route or nights cannot be determined return {}."""
 

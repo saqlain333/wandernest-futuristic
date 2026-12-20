@@ -273,7 +273,7 @@ function fromRate(r,day,label=''){
   if(!label)label=name.replace(/\s*=\s*[\d,]+(\s*\/pax)?/ig,'').replace(/\s*\d{2,}\s*,\s*\d{2,}/g,'').slice(0,220);
   return {...blankLine(day),basis,category,supplier,currency,rate,city,child,infant,name,rateId:r.id,label};
 }
-function start(n,useTemplate=true){
+function start(n,useTemplate=true,render=true){
   draft={id:uid(),reference:'',agent:'',contact:'',channel:'B2B',notes:'',follow:'',arrival:'',nights:initialNights[n],adults:2,children:0,infants:0,ages:'',
     stops:useTemplate?[[['Kuta',3],['Ubud',2]],[['Pattaya',2],['Bangkok',2]],[['Phuket',3],['Krabi',2]]][n].map(([city,nights])=>({city,nights})):[],
     region:db.regions[n],base:n===0?'IDR':'THB',fx:{},markup:'',mode:'Percent',tax:'',expires:'',terms:'',lines:[]};
@@ -286,7 +286,7 @@ function start(n,useTemplate=true){
     draft.terms=['Accommodation and flights excluded. Day 5 at leisure.','Accommodation and flights excluded.','Accommodation, flights and Krabi national park fees excluded. Days 3 and 4 have no sightseeing.'][n];
   }
   draft.region=country(draft.region);
-  locked=false;dirty=useTemplate;editor();
+  locked=false;dirty=useTemplate;if(render)editor();
 }
 const jobEntry=()=>db.jobs.find(x=>x.job.id===draft?.id);
 function openJob(id,duplicate=false){
@@ -428,7 +428,7 @@ function renderLines(res){
       const symbol=({Hotel:'hotel',Airport:'plane',Disposal:'clock',Activity:'ticket'})[line.category]||'map-pin';
       return `<div class="line" draggable="${!locked}" data-line="${i}"><span class="tile">${icon(symbol)}</span><div class="description">
         <b>${esc(row?.name||line.label||line.name)}</b>
-        ${!locked&&(!line.rateId||!getRate(line.rateId))?btn(!line.rate?'Rate required · find rate':'Find rate','match',i,'subtle'):''}
+        ${!locked&&!row?.included&&(!line.rateId||!getRate(line.rateId))?btn(!line.rate?'Rate required · find rate':'Find rate','match',i,'subtle'):''}
         <small>${esc(line.category)} · ${esc(row?.detail||line.basis)}</small>
         ${row?.issues.length&&!locked?`<div class="issues">${esc(row.issues.join(' · '))}</div>`:''}
         </div><div class="cost">${row?.included?tag('Included','ok'):fmt(row?.amount,j.base)}
@@ -907,6 +907,136 @@ function transferWarning(lines){
   const days=[...counts].filter(([,n])=>n>1).map(([d])=>d);
   return days.length?banner('Check transfers on day '+days.join(', ')+'. Count a direct airport–hotel ride once. Keep separate rides for flight drop and pickup.'):'';
 }
+// Route-only Bali requests use the existing land package services and actual checkout days.
+// Any additional request (including a full itinerary) continues through the AI planner.
+function baliShort(f,counts){
+  if(f.region!=='Bali'||!counts||f.scope==='Include hotels'||
+      [f.airportMode,f.hotelMode,f.tourMode].some(v=>['Shared (SIC)','Mixed'].includes(v))||
+      f.tourMode==='Not required'||f.hotelMode==='Not required')return null;
+  let text=(f.text||'').toLowerCase().replace(/\b\d+\s*(?:pax|adults?|adt|children|child|kids?|infants?)\b/g,' ')
+    .replace(/\b(?:bali|land only|without hotels?|no hotels?|please|costing|quote|package|chahiye|ka|ki|do)\b/g,' ');
+  const stops=[];
+  const route=/(\d{1,3})\s*(?:nights?|nts?|raat|n)?\s*(?:in\s+)?(kuta|ubud)\b|\b(kuta|ubud)\s*(\d{1,3})\s*(?:nights?|nts?|raat|n)?\b/g;
+  text=text.replace(route,(_,a,b,c,d)=>{
+    const city=b||c;stops.push({city:city[0].toUpperCase()+city.slice(1),nights:Number(a||d)});return ' ';
+  });
+  if(text.replace(/\b(?:and|aur|me|mein)\b|[\s,+&/→-]/g,'')||!stops.length||stops.length>2||
+      stops.some(s=>!s.nights)||new Set(stops.map(s=>s.city)).size!==stops.length||
+      stops.reduce((n,s)=>n+s.nights,0)>365)return null;
+  const nights=stops.reduce((n,s)=>n+s.nights,0),services=[];
+  const add=(day,slot,name)=>services.push({day,slot,name});
+  if(f.airportMode!=='Not required')add(1,stops[0].city.toLowerCase(),'DPS airport → '+stops[0].city+' hotel · Private arrival');
+  let day=1,ubudTour=false;
+  function tour(d,group){
+    for(const [,slot,label] of templates[0].filter(x=>x[0]===group&&x[1]!=='move'))add(d,slot,label);
+  }
+  for(const [i,stop] of stops.entries()){
+    if(i){
+      tour(day,4);ubudTour=true;
+      add(day,'move',stops[i-1].city+' hotel → '+stop.city+' hotel · Inter-hotel transfer');
+    }
+    const free=Array.from({length:Math.max(0,stop.nights-1)},(_,n)=>day+n+1);
+    if(stop.city==='Kuta'){
+      if(free.length)tour(free.shift(),2);
+      if(free.length)tour(free.shift(),3);
+    }else if(free.length&&!ubudTour&&i===stops.length-1){tour(free.shift(),4);ubudTour=true;}
+    day+=stop.nights;
+  }
+  if(f.airportMode!=='Not required')add(nights+1,stops.at(-1).city.toLowerCase(),stops.at(-1).city+' hotel → DPS airport · Departure');
+  if(!services.length)return null;
+  return {region:'Bali',stops,...counts,services,nights,suggested:true};
+}
+const cleanService=s=>String(s||'').toLowerCase().replace(/^suggested\s*:\s*/,'').replace(/[^\p{L}\d]+/gu,' ').trim();
+function serviceCategory(name){
+  const n=cleanService(name);
+  if(/\b(?:inter hotel|intercity|hotel to hotel|hotel transfer)\b/.test(n)&&!/airport/.test(n))return 'Inter-hotel';
+  if(/\bairport\b/.test(n)&&/\b(?:pickup|pick up|drop|arrival|departure|transfer|hotel)\b/.test(n))return 'Airport';
+  if(/\b(?:disposal|full day car|full day vehicle|private full day car|private full day vehicle)\b/.test(n))return 'Disposal';
+  if(/\b(?:pickup|pick up|drop|return transfer|transport|transfer)\b/.test(n))return 'Transfer';
+  if(/\b(?:guide)\b/.test(n))return 'Guide';
+  return '';
+}
+// Established tariff aliases; only apply to unambiguous service names.
+function baliSlot(x){
+  if(x.slot)return x.slot;
+  const n=cleanService(x.name),cat=serviceCategory(x.name);
+  if(cat==='Airport'){
+    if(/\b(?:kuta|tuban|legian|seminyak|kerobokan)\b/.test(n)&&!/\b(?:ubud|uluwatu|tanah lot|nusa dua|jimbaran|sanur|canggu|denpasar)\b/.test(n))return 'kuta';
+    if(/\b(?:ubud|uluwatu|tanah lot)\b/.test(n)&&!/\b(?:kuta|tuban|legian|seminyak|kerobokan|nusa dua|jimbaran|sanur|canggu|denpasar)\b/.test(n))return 'ubud';
+  }
+  if(cat==='Disposal'&&!/half day|lempuyang|besakih|git git|candidasa|night|sunrise|lovina/.test(n))return 'full';
+  if(cat==='Inter-hotel')return 'move';
+  if(cat)return '';
+  if(/\b(?:banana boat)\b/.test(n)&&/\bjet\s*ski\b/.test(n)&&/\bflying fish\b/.test(n)&&!/parasail|turtle|snorkel|scuba/.test(n))return 'water';
+  if(/\bke?cak\b/.test(n)&&/uluwatu/.test(n)&&!/melasti|temple (?:and|plus|with) (?:ke?cak|dance)/.test(n))return 'dance';
+  if(/uluwatu temple/.test(n)&&!/dance|ke?cak/.test(n))return 'temple';
+  if(/ulun\s*danu|ulundanu/.test(n)&&!/handara|tanah lot/.test(n))return 'lake';
+  if(/handara gate/.test(n)&&!/ulun\s*danu|ulundanu|tanah lot/.test(n))return 'gate';
+  if(/tanah lot/.test(n)&&!/ulun\s*danu|ulundanu|handara/.test(n))return 'tanah';
+  if(/kintamani|mt batur|mount batur/.test(n)&&/view|viewpoint/.test(n)&&!/jeep|trek|hot spring|rice|swing/.test(n))return 'view';
+  if(/tegalalang|tegallalang/.test(n)&&/rice|terrace/.test(n)&&!/swing/.test(n))return 'rice';
+  if(/(?:the )?real bali swing/.test(n)&&!/aloha|pioneer|tandem/.test(n))return 'swing';
+  return '';
+}
+function automaticRate(plan,x,arrival){
+  const region=plan.region,cat=serviceCategory(x.name),name=cleanService(x.name);
+  if(cat==='Airport'&&/\b(?:pickup|pick up|arrival)\b/.test(name)&&/\b(?:drop|departure)\b/.test(name))return null;
+  const regionRates=db.rates.filter(r=>country(r.region)===region);
+  const slot=region==='Bali'?baliSlot(x):'';
+  let candidates=[];
+  if(slot&&slot!=='move'&&!/\b(?:sic|shared)\b/.test(name)){
+    candidates=regionRates.filter(r=>r.slot===slot);
+  }else{
+    // Exact normalized names plus a safe removal of generic "ticket" suffix.
+    // Avoid choosing a different airport, tour tier or inclusion from vague token overlap.
+    const normalize=s=>cleanService(s).replace(/\b(?:entry tickets?|entrance tickets?|tickets?|admission|entry fee)$/,'').replace(/\b(?:with|and)\b/g,' ').replace(/\s+/g,' ').trim();
+    candidates=regionRates.filter(r=>(!cat||r.category===cat)&&normalize(r.name)===normalize(x.name));
+  }
+  if(!candidates.length&&region==='Thailand'&&!cat){
+    const aliases=[
+      [/^(?:coral island|coral island tour) (?:sic|shared)(?: tour)?$/,'coral sic'],
+      [/^alcazar(?: show)? (?:standard|normal)(?: seat)?$/,'alcazar normal pattaya'],
+      [/^alcazar(?: show)? vip(?: seat)?$/,'alcazar vip pattaya'],
+      [/^nong nooch(?: garden)?(?: village)? with show (?:and|with) indian lunch$/,'nong nooch garden with show with indian lunch pattaya']
+    ];
+    const key=aliases.find(([pattern])=>pattern.test(name))?.[1];
+    if(key)candidates=regionRates.filter(r=>r.category==='Activity'&&cleanService(r.name)===key);
+  }
+  if(!candidates.length&&region==='Thailand'&&cat==='Airport'){
+    const route=dayRoute(plan,x.day).toLowerCase(),code=name.match(/\b(bkk|dmk)\b/)?.[1];
+    if(code&&route.includes('pattaya')&&/\bpattaya\b/.test(name)&&!/tiger|zoo|via|stop|sic|shared/.test(name)){
+      candidates=regionRates.filter(r=>r.category==='Airport'&&r.basis==='Vehicle'&&cleanService(r.name)===code+' airport to pattaya hotel');
+    }
+  }
+  const date=offset(arrival,x.day-1);
+  const valid=candidates.filter(r=>r.approved&&date&&r.start<=date&&r.end>=date);
+  if(valid.length===1)return valid[0];
+  if(valid.length>1)return null;
+  // A unique sheet rate still gives a provisional estimate; the server flags its validity.
+  return candidates.length===1?candidates[0]:null;
+}
+function automaticLines(plan,values){
+  const matched=plan.services.map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
+  return matched.map(({x,rate})=>{
+    if(rate){const line=fromRate(rate,x.day,x.name.replace(/^Suggested:\s*/i,''));
+      if(line.category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name))line.separate=true;
+      return line;}
+    const category=serviceCategory(x.name)|| (x.slot==='move'?'Inter-hotel':x.slot==='full'?'Disposal':'Other');
+    return {...blankLine(x.day),name:x.name.replace(/^Suggested:\s*/i,''),category,
+      basis:category==='Disposal'||category==='Airport'||category==='Inter-hotel'?'Vehicle':'Unit',
+      separate:category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name)};
+  });
+}
+function openAutomaticPlan(plan,values){
+  const nights=validatePlan(plan);
+  closeModal();start(1,false,false);attachContact(agentBy(values.agentId));
+  Object.assign(draft,detailsFrom(values),{region:plan.region,stops:plan.stops,nights,base:currency(plan.region),
+    adults:plan.adults,children:plan.children,infants:plan.infants});
+  if(plan.suggested){draft.scope=scopes[1];draft.terms='Land only. Accommodation and flights excluded. Suggested sightseeing and leisure days; confirm inclusions and timings.';}
+  draft.lines=automaticLines(plan,values);
+  dirty=true;editor();
+}
+
 function matchingRates(region,name){
   const tokens=s=>new Set(s.toLowerCase().match(/[\p{L}\d]{3,}/gu)?.filter(x=>!['and','the','with','from','for','suggested','pvt','sic','private','shared','tour','hotel'].includes(x))||[]);
   const words=tokens(name);
@@ -988,7 +1118,7 @@ function requestFields(f){
   return select('Airport transfers','airportMode',f.airportMode,transferModes)+
     select('Hotel to hotel','hotelMode',f.hotelMode,transferModes)+
     select('Sightseeing transfers','tourMode',f.tourMode,transferModes)+
-    select('Package','scope',f.scope,scopes);
+    select('Package','scope',f.scope||scopes[1],scopes);
 }
 function detailsFrom(f){
   return {...(f.existingId?{id:f.existingId}:{}),arrival:f.arrival||'',follow:f.follow||'',source:f.source||'',enquiry:f.text||'',
@@ -1009,7 +1139,7 @@ function intake(ai,f={}){
     ${requestFields(f)}
     <label class="wide">Import itinerary PDF<input id="queryFile" type="file" accept=".pdf,application/pdf"></label>
     <small class="wide" id="fileStatus">Text PDFs up to 4 MB · 30 pages. The original file is discarded. Paste text for scanned pages.</small>
-    ${field('Enquiry / itinerary','text',f.text,'textarea','wide','2 adults, 2N Pattaya + 2N Bangkok, Coral Island SIC, airport transfers PVT…','maxlength="12000" rows="6"')}
+    ${field('Enquiry / itinerary','text',f.text,'textarea','wide','4 Kuta & 2 Ubud, or paste a full day-wise itinerary…','maxlength="12000" rows="6"')}
     ${select('03 · Costing method','mode',mode,['AI Costing','Paste Itinerary','Manual Costing'],'wide')}
     <div class="wide fields" id="localPlan">
     ${field('Route in travel order','route',f.route,'text','wide','Bangkok 2N, Phuket 3N')}
@@ -1029,6 +1159,8 @@ function intake(ai,f={}){
         values.pax=paxTotal(counts);
       }else if(!useAI)throw Error('Enter Number of pax or include it in the query.');
       if(!manual){
+        const bali=baliShort(values,counts);
+        if(bali){openAutomaticPlan(bali,values);return}
         const quick=pattayaShort(values);
         if(quick){openPattaya(quick,values);return}
       }
@@ -1047,7 +1179,7 @@ function intake(ai,f={}){
         const plan=useAI?await request({text,region:values.region},null,'plan'):pastePlan(values);
         if(form!==$('modalForm')||!$('dialog').open)return;
         Object.assign(plan,counts||paxCounts(values,plan));
-        reviewPlan(plan,values,useAI);
+        if(useAI)openAutomaticPlan(plan,values);else reviewPlan(plan,values,false);
       }catch(e){if(form===$('modalForm')&&$('dialog').open)notify(e.message)}
       finally{delete form.dataset.pending}
     },'Review services',true);
@@ -1061,7 +1193,7 @@ function intake(ai,f={}){
     const m=form.elements.mode.value,ai=m==='AI Costing';
     $('localPlan').style.display=ai?'none':'grid';$('aiTip').hidden=!ai;
     $('localTip').textContent=m==='Manual Costing'?'Leave route blank for the city picker.':'Try “3 N Pattaya Coral Alcazar Noong Nooch 3 pax” with route blank. Other trips use route and one service per line.';
-    submit.textContent=ai?'Send to AI & review':m==='Manual Costing'?'Open costing':'Calculate & review';
+    submit.textContent=ai?'Generate costing':m==='Manual Costing'?'Open costing':'Calculate & review';
   }
   form.elements.mode.onchange=toggle;toggle();
   function previewPax(){
@@ -1108,26 +1240,25 @@ function intake(ai,f={}){
 }
 
 let lastInput;
-function reviewPlan(plan,values,ai){
+function validatePlan(plan){
   const nights=plan.stops.reduce((n,s)=>n+s.nights,0);
   if(!nights||nights>365||plan.stops.length>40||!plan.services.length||plan.services.length>100||
       plan.services.some(x=>x.name.length>200||x.day<1||x.day>nights+1)||
       ['adults','children','infants'].some(k=>!Number.isInteger(plan[k])||plan[k]<(k==='adults'?1:0)||plan[k]>500))
     throw Error('Check pax, route and service days. Use up to 100 services of 200 characters each.');
+  return nights;
+}
+function reviewPlan(plan,values,ai){
+  const nights=validatePlan(plan);
   lastInput={ai,values};
   const choices=plan.services.map(x=>matchingRates(plan.region,x.name));
-  const preferred=choices.map((options,i)=>{
-    const x=plan.services[i],date=offset(values.arrival,x.day-1);
-    const matches=options.filter(r=>r.approved&&date&&r.start<=date&&r.end>=date&&
-      r.name.trim().toLowerCase()===x.name.trim().toLowerCase()&&
-      (!r.city||dayRoute(plan,x.day).toLowerCase().includes(r.city.toLowerCase())));
-    return matches.length===1?matches[0].id:'';
-  });
+  const preferred=plan.services.map(x=>automaticRate(plan,x,values.arrival)?.id||'');
+  preferred.forEach((id,i)=>{const r=db.rates.find(r=>r.id===id);if(r&&!choices[i].some(v=>v.id===id))choices[i].unshift(r);});
   show('Review itinerary',`<div class="pair"><b>${esc(routeText(plan))}</b>${btn('Edit request','backInput')}</div>
     <small>${esc([agentBy(values.agentId)?.agency,values.scope,values.airportMode&&'Airport · '+values.airportMode,values.hotelMode&&'Hotel · '+values.hotelMode,values.tourMode&&'Tours · '+values.tourMode].filter(Boolean).join(' / '))}</small>
     <p>${paxTotal(plan)} pax · ${plan.adults} adults · ${plan.children} children · ${plan.infants} infants</p>
     ${transferWarning(plan.services)}<details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
-    <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Only unique, date-valid approved exact matches are preselected. Review all choices. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
+    <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Recognized supplier rates are preselected. Pending, expired or ambiguous rates require review. Review all choices. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
     ${plan.services.map((x,i)=>`<div class="blocktop fields">
       <small class="wide">Day ${x.day} · ${esc(dayRoute(plan,x.day))} · proposed route</small>
       ${field('Day','day'+i,x.day,'number','','','required')}
