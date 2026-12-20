@@ -80,7 +80,7 @@ async function write(payload){
 function nav(){
   $('here').textContent=draft?'Trip costing':sections[view];
   $('nav').innerHTML=`<span class="navlabel">Workspace</span>`+sections.map((s,i)=>btn(s,'view',i,view===i?'active':'',types[i])).join('')+
-    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('AI memory','learning','','','book-open')}${btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock')}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
+    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('Company email','emailBlank','','','file-text')}${btn('AI memory','learning','','','book-open')}${btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock')}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
     <a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`;
   $('today').innerHTML=icon('calendar')+dateStr(db.today);
 }
@@ -312,7 +312,7 @@ function editor(){
     (locked?(['Approved','Sent','Confirmed'].includes(state)?btn('Guest PDF','quote',j.id,'primary','printer'):'')
     :btn('Save draft','save','','primary','check'));
   $('main').innerHTML=`<div class="row block">${btn(sections[view],'view',view,'subtle','arrow-left')}${statusTag(state)}<small id="dirty">${dirty?'Unsaved changes':''}</small></div>`+
-    heading(j.agent||'New enquiry',j.reference||'Trip costing',btn('Teach AI','teach','','','book-open')+actions)+workflow(e)+
+    heading(j.agent||'New enquiry',j.reference||'Trip costing',btn('Teach AI','teach','','','book-open')+(e&&['Approved','Sent','Confirmed'].includes(state)?btn('Email draft','emailJob',j.id):'')+actions)+workflow(e)+
     `<div class="editor"><div>
     <section class="panel pad"><div class="pair"><h3>Enquiry details</h3>${locked?'':btn('Choose contact','attach')}</div><fieldset id="details" class="fields four" ${locked?'disabled':''}>
     ${field('Guest / agency','agent',j.agent,'text','two','Name required to save','maxlength="110"')}
@@ -517,7 +517,7 @@ function operations(){
 }
 async function voucher(){
   const q=await request({action:'voucher',id:draft.id});
-  show('Guest voucher',quoteDoc(q,true)+'<div class="foot">'+btn('Print / Save PDF','print','','primary','printer')+'</div>',null,'',true);
+  show('Guest voucher',quoteDoc(q,true)+'<div class="foot">'+btn('Email voucher','emailVoucher',draft.id)+btn('Print / Save PDF','print','','primary','printer')+'</div>',null,'',true);
 }
 function progress(e){
   const st=e.status;
@@ -754,7 +754,7 @@ function quoteDoc(q,isVoucher=false){
 }
 async function quote(id){
   const q=await request({action:'quote',id}),doc=quoteDoc(q);
-  show('Guest quotation',doc+`<details><summary>WhatsApp text · review before sharing</summary><textarea readonly rows="9" style="width:100%">${esc(guestMessage(q))}</textarea></details><div class="foot">${btn('Print / Save PDF','print','','primary','printer')}</div>`,null,'',true);
+  show('Guest quotation',doc+`<details><summary>WhatsApp text · review before sharing</summary><textarea readonly rows="9" style="width:100%">${esc(guestMessage(q))}</textarea></details><div class="foot">${btn('Email quotation','emailQuote',id)+btn('Print / Save PDF','print','','primary','printer')}</div>`,null,'',true);
 }
 async function stage(status,extra={}){
   await write({action:'status',id:draft.id,status,...extra});
@@ -801,6 +801,55 @@ function guestMessage(q){
     'Package total '+fmt(q.total,q.base),q.expires?'Valid through '+dateStr(q.expires):'',q.terms].filter(Boolean).join('\n');
 }
 
+// Build email drafts only from approved guest-facing records, never internal
+// costs, margin, notes or payment balances.
+function emailContent(q,kind){
+  const route=q.route||q.region,ref=q.reference,date=dateStr(q.arrival)+' – '+dateStr(offset(q.arrival,q.nights));
+  const greeting='Dear Team,\n\nGreetings!\n\n';
+  const closing='\n\nBest regards,\nReservations Team\nWanderNest DMC';
+  let subject,body;
+  if(kind==='Quotation'){
+    subject='Quotation | '+route+' | '+ref;
+    body='Please review the following travel proposal.\n\n'+guestMessage(q)+'\n\nPlease let us know if you require any changes.';
+  }else if(kind==='Follow-up'){
+    subject='Follow-up | '+route+' | '+ref;
+    body='We are following up on our travel proposal for '+route+' ('+date+'), reference '+ref+'.\n\nPlease let us know if you have any questions or would like us to proceed.';
+  }else if(kind==='Booking update'||kind==='Booking confirmation'){
+    subject=kind+' | '+route+' | '+ref;
+    body=(kind==='Booking confirmation'?'Your travel services have been confirmed':'Your booking has been recorded')+' for '+route+' ('+date+'), reference '+ref+', for '+paxTotal(q)+' guests.\n\n'+(kind==='Booking confirmation'?'Please review your service voucher separately for the confirmed itinerary.':'We will share the service voucher once supplier confirmations are complete.');
+  }else{
+    subject='Service voucher | '+route+' | '+ref;
+    body='Please review the confirmed travel services below.\n\n'+[ref+' · '+route,date,paxTotal(q)+' pax',...q.days.slice().sort((a,b)=>a.day-b.day).map(x=>'Day '+x.day+' · '+x.text)].join('\n')+'\n\nPlease let us know if any details need clarification.';
+  }
+  return {subject,body:greeting+body+closing};
+}
+function emailEditor(message={},kinds=[],choose=null){
+  show('Company Gmail draft',`<p class="hint">From: ${esc(COMPANY_GMAIL)} · Review recipient, subject and message. Nothing is sent by CRM. Sign in to the company Gmail account and check the From address before sending.</p><div class="fields">
+    ${kinds.length>1?select('Draft type','kind',message.kind,kinds,'wide'):''}
+    ${field('Recipient','to',message.to||'','email','wide','','required maxlength="254"')}
+    ${field('Subject','subject',message.subject||'','text','wide','','required maxlength="200"')}
+    ${field('Message','body',message.body||'','textarea','wide','','required rows="12"')}
+    <p class="wide hint">If needed, download or print the PDF from the quotation/voucher screen and attach it manually in Gmail.</p>
+    <div class="wide actions">${btn('Copy message','emailCopy')}${btn('Open Gmail without body','emailEmpty')}</div></div>`,
+    f=>{openCompanyGmail(f.to,f.subject,f.body);notify('Gmail compose requested. Check the company account; no email sent by CRM.');},'Open in Gmail',true);
+  if(choose&&kinds.length>1)$('modalForm').elements.kind.onchange=async e=>{
+    const form=$('modalForm'),old=message.kind;
+    if(!confirm('Replace the current draft text with the selected template?')){e.target.value=old;return;}
+    try{const next=await choose(e.target.value);if(form!==$('modalForm'))return;emailEditor({...next,to:form.elements.to.value},kinds,choose);}catch(err){notify(err.message);e.target.value=old;}
+  };
+}
+async function emailJob(id,forced){
+  const entry=db.jobs.find(e=>e.job.id===id);
+  if(!entry||!['Approved','Sent','Confirmed'].includes(entry.status))throw Error('Approve the quote first.');
+  const kinds=entry.status==='Confirmed'?[confirmedServices(entry)?'Booking confirmation':'Booking update','Quotation',...(confirmedServices(entry)?['Service voucher']:[])]:['Quotation','Follow-up'];
+  const to=agentBy(entry.job.agentId)?.email||(/^\S+@\S+\.\S+$/.test(entry.job.contact||'')?entry.job.contact:'');
+  async function choose(kind){
+    if(!kinds.includes(kind))throw Error('This draft is not available.');
+    const q=await request({action:kind==='Service voucher'?'voucher':'quote',id});
+    return {...emailContent(q,kind),kind,to};
+  }
+  emailEditor(await choose(forced||kinds[0]),kinds,choose);
+}
 // Only consume a fully understood short request. Leave richer itineraries intact.
 const paxTotal=j=>Number(j.adults)+Number(j.children)+Number(j.infants);
 function paxCounts(f,plan=null){
@@ -1329,6 +1378,10 @@ function learningEdit(id='',region='All destinations'){
     async values=>{await write({action:'saveLearningRule',id:r.id,region:values.region,instruction:values.instruction,enabled:values.status==='Active'});if(draft){notify('AI correction saved. It applies to future AI requests.');}else learning();},'Save correction',true);
 }
 const commands={
+  emailBlank:()=>emailEditor(),
+  emailJob:id=>emailJob(id),emailQuote:id=>emailJob(id,'Quotation'),emailVoucher:id=>emailJob(id,'Service voucher'),
+  emailCopy:async()=>{const el=$('modalForm').elements.body;try{await navigator.clipboard.writeText(el.value);notify('Message copied.')}catch{el.focus();el.select();notify('Message selected. Copy it manually.');}},
+  emailEmpty:()=>{const f=$('modalForm').elements;openCompanyGmail(f.to.value,f.subject.value,'');notify('Gmail compose requested without body. Paste your copied message.');},
   learning,learningEdit:id=>learningEdit(id),teach:()=>learningEdit('',draft?country(draft.region):'All destinations'),
   menu:()=>document.body.classList.toggle('open'),
   retry:load,

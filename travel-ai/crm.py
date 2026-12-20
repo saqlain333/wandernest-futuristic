@@ -50,7 +50,7 @@ def failure(message,status=400):
 @lru_cache(maxsize=1)
 def page():
     source=(FILES/'crm.html').read_text(encoding='utf8')
-    for name in ('crm.css','crm.js'):
+    for name in ('crm.css','email-drafts.js','crm.js'):
         source=source.replace('/* '+name+' */',(FILES/name).read_text(encoding='utf8'))
     logo=(ROOT/'prototype/wandernest-logo.svg').read_text(encoding='utf8')
     return source.replace('<!-- logo -->',logo)

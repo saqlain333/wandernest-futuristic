@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const helper=fs.readFileSync('operations/email-drafts.js','utf8');
+const source=fs.readFileSync('operations/crm.js','utf8').split('document.addEventListener')[0];
+vm.runInNewContext(helper+'\n'+source+`
+const approved={reference:'Q-TEST',route:'Kuta 2N',region:'Bali',arrival:'2027-03-01',nights:2,adults:2,children:0,infants:0,base:'USD',total:'120',days:[{day:1,text:'Airport pickup'}],terms:'Land only',expires:'2027-02-28',
+notes:'PRIVATE INTERNAL',subtotal:'SECRET NET',profit:'SECRET PROFIT',supplier:'SECRET SUPPLIER'};
+const quoteDraft=emailContent(approved,'Quotation');
+assert.match(quoteDraft.body,/USD 120/);
+assert.match(quoteDraft.body,/Airport pickup/);
+assert.doesNotMatch(quoteDraft.body,/PRIVATE|SECRET/);
+const follow=emailContent(approved,'Follow-up');
+assert.match(follow.body,/following up/);
+assert.doesNotMatch(follow.body,/USD 120/);
+const book=emailContent(approved,'Booking update');
+assert.match(book.body,/supplier confirmations are complete/);
+const voucherDraft=emailContent(approved,'Service voucher');
+assert.doesNotMatch(voucherDraft.body,/USD 120|PRIVATE|SECRET/);
+const u=new URL(companyGmailUrl('agent@example.invalid','Subject & #','Hello\\nSecond line & more'));
+assert.equal(u.origin,'https://mail.google.com');
+assert.equal(u.searchParams.get('authuser'),'wandernestdmc@gmail.com');
+assert.equal(u.searchParams.get('view'),'cm');
+assert.equal(u.searchParams.get('to'),'agent@example.invalid');
+assert.equal(u.searchParams.get('su'),'Subject & #');
+assert.equal(u.searchParams.get('body'),'Hello\\nSecond line & more');
+assert.throws(()=>companyGmailUrl('a@example.invalid,b@example.invalid','Subject','Body'));
+assert.throws(()=>companyGmailUrl('a@example.invalid','Subject\\nBcc: bad@example.invalid','Body'));
+assert.throws(()=>companyGmailUrl('a@example.invalid','Subject','x'.repeat(15000)));
+assert.equal(new URL(companyGmailUrl('agent@example.invalid','Subject','')).searchParams.get('body'),'');
+console.log('Email draft scope, quote privacy, account hint and compose encoding passed');
+`,{assert,console,URL,Date,Map,Set});

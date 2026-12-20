@@ -130,7 +130,7 @@ def service_home():
 @lru_cache(maxsize=1)
 def voucher_template():
     path = Path(__file__).resolve().parent.parent / "operations/voucher-studio.html"
-    return path.read_text(encoding="utf-8").replace('<!-- hotel-catalogue -->', hotel_options())
+    return path.read_text(encoding="utf-8").replace('<!-- hotel-catalogue -->', hotel_options()).replace('/* email-drafts.js */',(path.parent/'email-drafts.js').read_text(encoding='utf-8'))
 
 
 @app.get("/studio", response_class=HTMLResponse, include_in_schema=False)
