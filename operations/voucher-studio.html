@@ -32,7 +32,12 @@
  #voucher table[data-kind=land] thead{display:none}
  #voucher h3+h4+table[data-kind=land] thead{display:table-header-group}
 }
-</style></head><body data-pickup-admin="false"><main><header><h1>WanderNest · Voucher Studio</h1><p>Create a travel service voucher from your booking details and activity list.</p></header><form id="editor"><section><h2>Paste complete booking</h2><label>Booking message or email<textarea id="booking-paste" rows="9" placeholder="Paste the full booking confirmation, hotels, dates, passengers, inclusions and itinerary here"></textarea></label><button type="button" id="booking-import">Import booking &amp; arrange voucher</button><p id="booking-import-status" role="status" style="white-space:pre-wrap"></p><div id="import-review" hidden><label><input type="checkbox" id="import-confirm" style="width:auto"> I have reviewed the imported services, inclusions and any discrepancies.</label></div></section><section><h2>Booking details</h2><label>Voucher format<select name="format" id="format"><option value="compact">Compact Premium</option><option value="detailed">Detailed</option><option value="hotel">Hotel Only</option></select></label><div class="grid"><label>Guest name<input name="guest" required></label><label>Destination<input name="destination" required></label><label>Passengers<input name="pax" required></label><label>Voucher reference<input name="reference" required></label><label>Arrival<input name="arrival" type="date" required></label><label>Departure<input name="departure" type="date" required></label></div></section><section><h2>Flight details</h2><div class="grid"><label>Arrival flight number<input name="flight0" ></label><label>Arrival airport<input name="flight1" ></label><label>Arrival local time<input name="flight2" type="time"></label><label>Departure flight number<input name="flight3" ></label><label>Departure airport<input name="flight4" ></label><label>Departure local time<input name="flight5" type="time"></label></div><div class="grid"><div><button type="button" id="lookup-Arrival">Retry arrival flight lookup</button><p id="lookup-Arrival-status" role="status" aria-live="polite"></p><div id="lookup-Arrival-options" hidden></div></div><div><button type="button" id="lookup-Departure">Retry departure flight lookup</button><p id="lookup-Departure-status" role="status" aria-live="polite"></p><div id="lookup-Departure-options" hidden></div></div></div><details><summary>Paste confirmed ticket flight details (free)</summary><label>Paste only flight number, airport, local date and time; no passenger or booking information<textarea id="ticket-paste" rows="3" placeholder="Arrival: 6E123 BKK 2027-01-02 10:30&#10;Departure: 6E456 BKK 2027-01-05 14:00"></textarea></label><button type="button" id="ticket-import">Fill from ticket details</button><p id="ticket-status" role="status"></p></details><p>Enter a flight number to autofill the airport and published local time. Travel date is optional for lookup; it is used to verify the exact schedule when provided. Verify against the ticket, or fill the airport and time manually if no result is available. AI web results are suggestions: check the linked source and confirmed ticket before issuing.</p></section><section><h2>Accommodation</h2><div id="hotels"></div><!-- hotel-catalogue --><button type="button" id="add">+ Add hotel</button></section><section><h2>Day-wise itinerary</h2><label>Activities or day-wise itinerary<textarea name="itinerary" rows="8" placeholder="Coral Island\nAlcazar Show\nSafari World"></textarea></label><button type="button" id="smart-arrange">Arrange itinerary automatically</button><p id="smart-status" role="status"></p><div id="pickup-review" hidden style="border:1px solid #c5ab78;border-radius:12px;padding:15px;background:#173b40"><h3 style="margin:0 0 8px">Confirm pickup times</h3><p>Pickup timing is missing for these activities. Enter the confirmed local pickup time, or mark an activity as no pickup required.</p><div id="pickup-questions"></div><button type="button" id="pickup-apply">Apply pickup timings</button><p id="pickup-status" role="status"></p></div><p>Review suggested dates, pickup times and service types before generating the voucher.</p><label>Emergency contact<input name="contact"></label><label>Important instructions<textarea name="notes" rows="3"></textarea></label></section><button>Generate voucher preview</button><p id="error" role="alert"></p></form><div id="actions" hidden><div id="export-review" hidden><p id="review-copy" style="white-space:pre-wrap"></p><label><input type="checkbox" id="export-confirm" style="width:auto"> I have reviewed the imported services, inclusions and discrepancies.</label></div>
+</style></head><body data-pickup-admin="false"><main><header><h1>WanderNest · Voucher Studio</h1><p>Create a travel service voucher from your booking details and activity list.</p></header><section class="no-print"><h2>Import existing voucher</h2>
+<p>PDF up to 10 pages (4 scanned), JPG or PNG · 6 MB max. One booking per file.</p>
+<label>Supplier voucher<input type="file" id="source-file" accept=".pdf,.jpg,.jpeg,.png"></label>
+<label><input type="checkbox" style="width:auto" id="allow-read"> I’m authorised to share this voucher, including guest details, with Groq for AI extraction. Remove sensitive IDs and payment details first.</label>
+<button type="button" id="read-file">Import existing voucher</button>
+<p id="source-status" role="status"></p></section><form id="editor"><section><h2>Paste complete booking</h2><label>Booking message or email<textarea id="booking-paste" rows="9" placeholder="Paste the full booking confirmation, hotels, dates, passengers, inclusions and itinerary here"></textarea></label><button type="button" id="booking-import">Import booking &amp; arrange voucher</button><p id="booking-import-status" role="status" style="white-space:pre-wrap"></p><div id="import-review" hidden><label><input type="checkbox" id="import-confirm" style="width:auto"> I have reviewed the imported services, inclusions and any discrepancies.</label></div></section><section><h2>Booking details</h2><label>Voucher format<select name="format" id="format"><option value="compact">Compact Premium</option><option value="detailed">Detailed</option><option value="hotel">Hotel Only</option></select></label><div class="grid"><label>Guest name<input name="guest" required></label><label>Destination<input name="destination" required></label><label>Passengers<input name="pax" required></label><label>Voucher reference<input name="reference" required></label><label>Arrival<input name="arrival" type="date" required></label><label>Departure<input name="departure" type="date" required></label></div></section><section><h2>Flight details</h2><div class="grid"><label>Arrival flight number<input name="flight0" ></label><label>Arrival airport<input name="flight1" ></label><label>Arrival local time<input name="flight2" type="time"></label><label>Departure flight number<input name="flight3" ></label><label>Departure airport<input name="flight4" ></label><label>Departure local time<input name="flight5" type="time"></label></div><div class="grid"><div><button type="button" id="lookup-Arrival">Retry arrival flight lookup</button><p id="lookup-Arrival-status" role="status" aria-live="polite"></p><div id="lookup-Arrival-options" hidden></div></div><div><button type="button" id="lookup-Departure">Retry departure flight lookup</button><p id="lookup-Departure-status" role="status" aria-live="polite"></p><div id="lookup-Departure-options" hidden></div></div></div><details><summary>Paste confirmed ticket flight details (free)</summary><label>Paste only flight number, airport, local date and time; no passenger or booking information<textarea id="ticket-paste" rows="3" placeholder="Arrival: 6E123 BKK 2027-01-02 10:30&#10;Departure: 6E456 BKK 2027-01-05 14:00"></textarea></label><button type="button" id="ticket-import">Fill from ticket details</button><p id="ticket-status" role="status"></p></details><p>Enter a flight number to autofill the airport and published local time. Travel date is optional for lookup; it is used to verify the exact schedule when provided. Verify against the ticket, or fill the airport and time manually if no result is available. AI web results are suggestions: check the linked source and confirmed ticket before issuing.</p></section><section><h2>Accommodation</h2><div id="hotels"></div><!-- hotel-catalogue --><button type="button" id="add">+ Add hotel</button></section><section><h2>Day-wise itinerary</h2><label>Activities or day-wise itinerary<textarea name="itinerary" rows="8" placeholder="Coral Island\nAlcazar Show\nSafari World"></textarea></label><button type="button" id="smart-arrange">Arrange itinerary automatically</button><p id="smart-status" role="status"></p><div id="pickup-review" hidden style="border:1px solid #c5ab78;border-radius:12px;padding:15px;background:#173b40"><h3 style="margin:0 0 8px">Confirm pickup times</h3><p>Pickup timing is missing for these activities. Enter the confirmed local pickup time, or mark an activity as no pickup required.</p><div id="pickup-questions"></div><button type="button" id="pickup-apply">Apply pickup timings</button><p id="pickup-status" role="status"></p></div><p>Review suggested dates, pickup times and service types before generating the voucher.</p><label>Emergency contact<input name="contact"></label><label>Important instructions<textarea name="notes" rows="3"></textarea></label></section><button>Generate voucher preview</button><p id="error" role="alert"></p></form><div id="actions" hidden><div id="export-review" hidden><p id="review-copy" style="white-space:pre-wrap"></p><label><input type="checkbox" id="export-confirm" style="width:auto"> I have reviewed the imported services, inclusions and discrepancies.</label></div>
 <button type="button" id="download-pdf">Download PDF</button> <button type="button" id="print">Print / Save PDF</button><p id="export-status" role="status"></p><button type="button" id="request-open">Generate Booking Request</button>
 <section id="request-panel" hidden>
 <h2>Supplier booking request</h2>
@@ -360,6 +365,78 @@ function bookingDate(value){
 const importTours=[
  ['Coral Island',/\bcoral island\b/i],['Underwater World',/\bunder\s*water world\b/i],['Nong Nooch',/\bnong nooch\b/i],['Safari World',/\bsafari world\b/i],['Chao Phraya Dinner Cruise',/\bchao phraya\b|\bdinner cruise\b/i],['Mahanakhon SkyWalk',/\bmahanakhon\b|\bskywalk\b/i],['Alcazar',/\balcazar\b/i],['Tiger Park',/\btiger park\b/i],['Floating Market',/\bfloating market\b/i],['Phi Phi Island',/\bphi phi\b/i]
 ];
+
+function reviewFile(data, fallback){
+ const warnings=[], blocked=/[₹$€£฿₫¥@]|\b(?:INR|USD|AUD|EUR|THB|VND|IDR|AED|SGD|GBP|Rs|net|rates?|cost|amount|price|paid|payment|commission|supplier|operator|DMC|agency|invoice|payable|purchase|balance|markup|total due|www|https?)\b|[<>]|\d{1,3}(?:,\d{3})+/i;
+ function clean(value,key){
+   if(typeof value!=='string')return '';
+   return value.split(/\r?\n/).filter(line=>{
+     if(!blocked.test(line))return true;
+     warnings.push(key+' · line removed for review');return false
+   }).join('\n').trim()
+ }
+ const fields={};
+ for(const key of ['guest','destination','pax','reference','arrival','departure','itinerary','flight0','flight1','flight2','flight3','flight4','flight5']){
+   fields[key]=clean(data[key],key);
+ }
+ for(const key of ['arrival','departure'])fields[key]=bookingDate(fields[key]);
+ for(const key of ['flight2','flight5'])if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(fields[key]))fields[key]='';
+ const notes=[];
+ for(const key of ['inclusions','exclusions']){
+   const value=clean(data[key],key);
+   if(value)notes.push(key.toUpperCase()+': '+value)
+ }
+ const hotels=(Array.isArray(data.hotels)?data.hotels:[]).filter(h=>h&&typeof h==='object').map((h,i)=>{
+   const ref=clean(h.confirmation,'hotel confirmation');
+   if(ref)notes.push('Hotel '+(i+1)+' confirmation: '+ref);
+   const row=[h.name,h.in,h.out,h.room||data.room,h.meal,h.city].map(x=>clean(x,'hotel'));
+   for(const j of [1,2])row[j]=bookingDate(row[j]);
+   if(row.some(x=>!x))warnings.push('Hotel '+(i+1)+' · check missing details');
+   return row
+ });
+ if(!fields.guest&&!fields.itinerary&&!hotels.some(h=>h[0]))throw Error('No usable booking found. Paste the booking text instead.');
+ const missing=Object.keys(fields).filter(k=>!fields[k]&&!k.startsWith('flight'));
+ if(missing.length)warnings.push('Missing: '+missing.join(', '));
+ if(!hotels.length)warnings.push('No hotel extracted');
+ if(Object.keys(fields).some(k=>k.startsWith('flight')&&!fields[k]))warnings.push('Check flights and local times');
+ if(fallback)warnings.push('Basic PDF text import only. Check all sections for omissions.');
+ if(!confirm('Replace this draft with the imported booking? Unsaved details will be cleared.'))return false;
+ scheduleChanged();
+ $('request-panel').hidden=true;$('request-body').value='';
+ for(const role of ['Arrival','Departure']){$('lookup-'+role+'-status').textContent='';$('lookup-'+role+'-options').replaceChildren()}
+ $('ticket-status').textContent=$('smart-status').textContent=$('error').textContent='';
+ for(const id of ['booking-paste','ticket-paste'])$(id).value='';
+ fields.notes=notes.join('\n');fields.contact='';
+ const form=$('editor');
+ for(const [key,value] of Object.entries(fields))form.elements.namedItem(key).value=value;
+ $('hotels').replaceChildren();
+ if(!hotels.length)addHotel();
+ for(const row of hotels){
+   addHotel();$('hotels').lastElementChild.querySelectorAll('input').forEach((el,i)=>el.value=row[i])
+ }
+ $('import-review').hidden=false;
+ $('import-confirm').checked=$('export-confirm').checked=false;
+ $('booking-import-status').textContent=['Compare with the original. Verify all dates, services, pickups and references. Remove supplier details and prices before export.',...new Set(warnings)].join('\n');
+ $('booking-import-status').scrollIntoView({block:'center'});
+ return true
+}
+$('source-file').onchange=()=>{$('allow-read').checked=false;$('source-status').textContent=''};
+$('read-file').onclick=async()=>{
+ const file=$('source-file').files[0], status=$('source-status');
+ if(!file||!file.size||file.size>6000000)return status.textContent='Choose one non-empty file up to 6 MB.';
+ if(!$('allow-read').checked)return status.textContent='Confirm permission to process this file first.';
+ const controls=[$('read-file'),$('source-file'),$('allow-read')];
+ controls.forEach(el=>el.disabled=true);
+ status.textContent='Reading voucher…';
+ try{
+   const response=await fetch('/studio/import-voucher',{method:'POST',headers:{'X-WN-Import':'review'},body:file,signal:AbortSignal.timeout(75000)});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||'Import failed.');
+   const draft=result.draft||bookingImport(result.text);
+   status.textContent=reviewFile(draft,!result.draft)?'Draft ready. Review below.':'Import cancelled.';
+ }catch(e){status.textContent=e.message+' Check the file or paste booking text.'}
+ finally{controls.forEach(el=>el.disabled=false);$('allow-read').checked=false;$('source-file').value=''}
+};
 function bookingImport(raw){
  const s=raw.replace(/\r/g,'').replace(/\\(?=\s|$)/g,'\n').replace(/\u00a0/g,' ').replace(/\*\*/g,'').trim();
  const dayStart=s.search(/(?:^|\n)\s*Day\s*1\s*[:.\-–]/i), pre=dayStart<0?s:s.slice(0,dayStart), body=dayStart<0?'':s.slice(dayStart);

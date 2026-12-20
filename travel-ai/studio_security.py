@@ -53,7 +53,7 @@ def rejected(request):
     if not path.startswith('/studio') and path!='/chat':
         return None
     if request.method=='POST':
-        maximum=4_000_000 if path=='/studio/crm/api' else 128000
+        maximum=6_000_000 if path=='/studio/import-voucher' else 4_000_000 if path=='/studio/crm/api' else 128000
         length=request.headers.get('content-length','0')
         if not length.isdigit() or len(length)>9 or int(length)>maximum:
             return JSONResponse({'error':'Request too large'},413)

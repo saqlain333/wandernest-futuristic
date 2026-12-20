@@ -462,3 +462,62 @@ async def plan_quote(request: Request):
 
 
 app.include_router(crm_router(session_valid))
+
+import asyncio
+import sys
+from voucher_import import PROMPT as voucher_prompt
+
+_import_lock = asyncio.Lock()
+
+
+@app.post("/studio/import-voucher", include_in_schema=False)
+async def import_voucher(request: Request):
+    def result(data, code=200):
+        return JSONResponse(data, code, headers={"Cache-Control":"no-store"})
+
+    if not (session_valid(request,"admin") or session_valid(request,"staff") or await managed_session_valid(request)):
+        return result({"error":"Sign in to Voucher Studio again."},401)
+    if (request.headers.get("origin") != str(request.base_url).rstrip("/").replace("http://","https://")
+            or request.headers.get("x-wn-import") != "review"):
+        return result({"error":"Invalid upload origin."},403)
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw)+len(chunk)>6000000:
+            return result({"error":"Select a file under 6 MB."},413)
+        raw.extend(chunk)
+    if not raw.startswith((b"%PDF-",b"\xff\xd8\xff",b"\x89PNG\r\n\x1a\n")):
+        return result({"error":"Choose a PDF, JPEG or PNG."},400)
+    if _import_lock.locked():
+        return result({"error":"Another voucher is processing. Retry shortly."},429)
+    async with _import_lock:
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, str(Path(__file__).with_name("voucher_import.py")),
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL, env={"PATH":os.defpath})
+        try:
+            out,_ = await asyncio.wait_for(proc.communicate(bytes(raw)),15)
+            text, images = json.loads(out)
+        except (ValueError, asyncio.TimeoutError):
+            return result({"error":"Cannot read file. Use an unlocked PDF (10 pages, 4 scanned) or a clear image under 25 MP."},422)
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+    key = os.getenv("GROQ_API_KEY")
+    model = os.getenv("VOUCHER_VISION_MODEL","qwen/qwen3.6-27b") if images else os.getenv("GROQ_MODEL")
+    if key and model and reserve_request():
+        content = [{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+x}} for x in images]
+        content.append({"type":"text","text":"Extract this voucher.\n"+text})
+        try:
+            async with groq.AsyncGroq(api_key=key,timeout=45,max_retries=0) as client:
+                completion = await client.chat.completions.create(
+                    model=model,temperature=0,response_format={"type":"json_object"},
+                    messages=[{"role":"system","content":voucher_prompt},{"role":"user","content":content if images else content[0]["text"]}])
+            data=json.loads(completion.choices[0].message.content)
+            if isinstance(data,dict) and data:
+                return result({"draft":data})
+        except (groq.APIError, ValueError, IndexError, TypeError, AttributeError):
+            pass
+    if text and not images:
+        return result({"text":text})
+    return result({"error":"Image extraction unavailable. Try a searchable PDF or paste booking text."},503)
