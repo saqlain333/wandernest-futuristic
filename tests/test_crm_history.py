@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'travel-ai'))
 from crm_history import context,private_template
-from crm_assistant import propose
+from crm_assistant import propose, Proposal, align_domestic_airports
 
 def voucher(destination='Bali',cancelled=False):
     return {'cancelled':cancelled,'company':'PRIVATE COMPANY','sale':123456,'id':'SECRET-ID',
@@ -24,6 +24,21 @@ class History(unittest.TestCase):
         self.assertIn('ATV',raw)
         self.assertEqual(context(state,'Vietnam','3 Hanoi')[2]['savedVouchers'],0)
         self.assertEqual(context({'voucherBook':[]},'Bali','Kuta 4 Ubud 2')[2]['savedVouchers'],0)
+    def test_domestic_airport_split(self):
+        template={'region':'Vietnam','stops':[{'city':'Da Nang','nights':3},{'city':'Hanoi','nights':2}],
+            'adults':2,'children':0,'infants':0,'services':[{'day':4,'name':'Intercity transfer · Da Nang to Hanoi · PVT'}]}
+        draft=Proposal.model_validate(template)
+        align_domestic_airports(draft,'3 Da Nang 2 Hanoi')
+        self.assertEqual(len(draft.services),2)
+        self.assertIn('Da Nang airport drop',draft.services[0].name)
+        self.assertIn('Hanoi airport pickup',draft.services[1].name)
+        self.assertTrue(all(s.day==4 for s in draft.services))
+        original=Proposal.model_validate(template)
+        align_domestic_airports(original,'3 Da Nang 2 Hanoi by road')
+        self.assertEqual(len(original.services),1)
+        original=Proposal.model_validate(template)
+        align_domestic_airports(original,'3 Da Nang 2 Hanoi\nPreferences for this query only: Airport transfers Not required')
+        self.assertEqual(len(original.services),1)
     def test_prompt(self):
         refs,hints,_=context({'voucherBook':[voucher()]},'Bali','4 Kuta 2 Ubud')
         class AI:
