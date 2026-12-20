@@ -31,6 +31,9 @@ assert.equal(plan('2 Ubud 4 Kuta').services.filter(x=>x.slot==='view').length,1)
 assert.equal(plan('2 Ubud').stops[0].city,'Ubud');
 assert.equal(baliShort({region:'Bali',text:'4 Kuta 2 Ubud',scope:'Include hotels'},counts),null);
 const p=plan('4 Kuta 2 Ubud');
+draft=undefined;
+assert.equal(missingAutomaticRates(p,{arrival:'2027-03-01'}).length,0);
+assert.equal(missingAutomaticRates({...p,services:[...p.services,{day:2,name:'unknown activity'}]},{arrival:'2027-03-01'}).length,1);
 assert.equal(automaticRate(p,{day:1,name:'Suggested: Airport pickup DPS to Kuta hotel PVT'},'2027-03-01').id,'kuta');
 assert.equal(automaticRate(p,{day:5,name:'Private full-day vehicle disposal · Kintamani'},'2027-03-01').id,'full');
 assert.equal(automaticRate(p,{day:5,name:'Tegallalang rice terraces admission'},'2027-03-01').id,'rice');

@@ -1015,6 +1015,13 @@ function automaticRate(plan,x,arrival){
   // A unique sheet rate still gives a provisional estimate; the server flags its validity.
   return candidates.length===1?candidates[0]:null;
 }
+// Preview tariff matches without depending on a currently open costing draft.
+function missingAutomaticRates(plan,values){
+  return plan.services.filter(x=>!automaticRate(plan,x,values.arrival)&&
+    !(plan.region==='Bali'&&serviceCategory(x.name)==='Inter-hotel'&&
+      !/\b(?:separate|standalone|only transfer)\b/i.test(x.name)&&
+      plan.services.some(y=>y.day===x.day&&serviceCategory(y.name)==='Disposal'&&automaticRate(plan,y,values.arrival))));
+}
 function automaticLines(plan,values){
   const matched=plan.services.map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
   return matched.map(({x,rate})=>{
@@ -1035,6 +1042,8 @@ function openAutomaticPlan(plan,values){
   if(plan.suggested){draft.scope=scopes[1];draft.terms='Land only. Accommodation and flights excluded. Suggested sightseeing and leisure days; confirm inclusions and timings.';}
   draft.lines=automaticLines(plan,values);
   if(plan.referenceInfo){const h=plan.referenceInfo;draft.notes=[draft.notes,'AI itinerary references: '+h.savedVouchers+' saved vouchers, '+h.referenceItineraries+' reference itineraries. Current supplier tariffs only; confirm unmatched services.'].filter(Boolean).join('\n');}
+  if(plan.historyFallback)draft.notes+='\nHistorical suggestion had unmatched tariffs; used the complete rate-based route template instead.';
+  if(plan.unavailableFallback)draft.notes+='\nVoucher-based AI unavailable; local rate-based fallback.';
   dirty=true;editor();
   if(plan.referenceInfo)notify('AI consulted '+plan.referenceInfo.savedVouchers+' saved vouchers and '+plan.referenceInfo.referenceItineraries+' reference itineraries.');
 }
@@ -1188,17 +1197,15 @@ function intake(ai,f={}){
           // For a route-only Bali request, preserve the working rate-based template
           // if the historical suggestion would leave services unpriced.
           const bali=baliShort(values,counts);
-          if(bali&&automaticLines(plan,values).some(l=>!l.rateId&&!['Inter-hotel'].includes(l.category))&&
-            automaticLines(bali,values).every(l=>l.rateId||l.category==='Inter-hotel')){
-            openAutomaticPlan({...bali,referenceInfo:plan.referenceInfo},values);
-            draft.notes+='\nHistorical suggestion had unmatched tariffs; used the complete rate-based route template instead.';
+          if(bali&&missingAutomaticRates(plan,values).length&&!missingAutomaticRates(bali,values).length){
+            openAutomaticPlan({...bali,referenceInfo:plan.referenceInfo,historyFallback:true},values);
             notify('Voucher history checked. Used the priceable Bali template because some suggested services lacked a tariff.');return;
           }
           openAutomaticPlan(plan,values);
         }else reviewPlan(plan,values,false);
       }catch(e){if(form===$('modalForm')&&$('dialog').open){
         if(useAI){const bali=baliShort(values,counts),quick=pattayaShort(values);
-          if(bali||quick){if(bali)openAutomaticPlan(bali,values);else openPattaya(quick,values);draft.notes=[draft.notes,'Voucher-based AI unavailable; local rate-based fallback.'].filter(Boolean).join('\n');notify('Voucher AI unavailable. Local costing opened instead.');return;}}
+          if(bali||quick){if(bali)openAutomaticPlan({...bali,unavailableFallback:true},values);else openPattaya(quick,values);notify('Voucher AI unavailable. Local costing opened instead.');return;}}
         notify(e.message);}}
       finally{delete form.dataset.pending}
     },'Review services',true);
