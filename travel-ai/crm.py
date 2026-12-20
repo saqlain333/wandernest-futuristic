@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
 from crm_store import Store, Conflict, TooLarge
+from crm_learning import save_rule
 from crm_pricing import Agent, Job, Rate, calculate, uid
 from crm_rates import parse_rates, CURRENCY, REGIONS
 from hotel_catalogue import HOTELS
@@ -438,7 +439,7 @@ def crm_router(valid, storage=Store, planner=None):
                 return failure('JSON required.',415)
             body=json.loads(await limited_body(request,1_600_000))
             action=body['action']
-            if action in ('operations','followUp','voucher','saveAgent','calculate','quote','save','status','approveRates','importRates','editRate'):
+            if action in ('operations','followUp','voucher','saveAgent','calculate','quote','save','status','approveRates','importRates','editRate','saveLearningRule'):
                 request.state.operation=action
                 if action in ('save','status') and body.get('status') in ('Enquiry','Costing','Approved','Sent','Confirmed','Closed','Cancelled'):
                     request.state.operation+=' '+body['status']
@@ -457,6 +458,11 @@ def crm_router(valid, storage=Store, planner=None):
             focus=None
             if action=='saveAgent':
                 focus=save_agent(state,body)
+            elif action=='saveLearningRule':
+                try:
+                    focus=save_rule(state,body,now)
+                except ValueError as exc:
+                    raise Problem(str(exc))
             elif action=='save':
                 focus=save_case(state,body,now)
             elif action in ('operations','followUp'):

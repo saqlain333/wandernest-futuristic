@@ -80,7 +80,7 @@ async function write(payload){
 function nav(){
   $('here').textContent=draft?'Trip costing':sections[view];
   $('nav').innerHTML=`<span class="navlabel">Workspace</span>`+sections.map((s,i)=>btn(s,'view',i,view===i?'active':'',types[i])).join('')+
-    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock')}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
+    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('AI memory','learning','','','book-open')}${btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock')}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
     <a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`;
   $('today').innerHTML=icon('calendar')+dateStr(db.today);
 }
@@ -312,7 +312,7 @@ function editor(){
     (locked?(['Approved','Sent','Confirmed'].includes(state)?btn('Guest PDF','quote',j.id,'primary','printer'):'')
     :btn('Save draft','save','','primary','check'));
   $('main').innerHTML=`<div class="row block">${btn(sections[view],'view',view,'subtle','arrow-left')}${statusTag(state)}<small id="dirty">${dirty?'Unsaved changes':''}</small></div>`+
-    heading(j.agent||'New enquiry',j.reference||'Trip costing',actions)+workflow(e)+
+    heading(j.agent||'New enquiry',j.reference||'Trip costing',btn('Teach AI','teach','','','book-open')+actions)+workflow(e)+
     `<div class="editor"><div>
     <section class="panel pad"><div class="pair"><h3>Enquiry details</h3>${locked?'':btn('Choose contact','attach')}</div><fieldset id="details" class="fields four" ${locked?'disabled':''}>
     ${field('Guest / agency','agent',j.agent,'text','two','Name required to save','maxlength="110"')}
@@ -1041,11 +1041,11 @@ function openAutomaticPlan(plan,values){
     adults:plan.adults,children:plan.children,infants:plan.infants});
   if(plan.suggested){draft.scope=scopes[1];draft.terms='Land only. Accommodation and flights excluded. Suggested sightseeing and leisure days; confirm inclusions and timings.';}
   draft.lines=automaticLines(plan,values);
-  if(plan.referenceInfo){const h=plan.referenceInfo;draft.notes=[draft.notes,'AI itinerary references: '+h.savedVouchers+' saved vouchers, '+h.referenceItineraries+' reference itineraries. Current supplier tariffs only; confirm unmatched services.'].filter(Boolean).join('\n');}
+  if(plan.referenceInfo){const h=plan.referenceInfo;draft.notes=[draft.notes,'AI itinerary references: '+h.savedVouchers+' saved vouchers, '+h.referenceItineraries+' reference itineraries; '+(h.approvedRules||0)+' approved rules supplied. Current supplier tariffs only; confirm unmatched services.'].filter(Boolean).join('\n');}
   if(plan.historyFallback)draft.notes+='\nHistorical suggestion had unmatched tariffs; used the complete rate-based route template instead.';
   if(plan.unavailableFallback)draft.notes+='\nVoucher-based AI unavailable; local rate-based fallback.';
   dirty=true;editor();
-  if(plan.referenceInfo)notify('AI consulted '+plan.referenceInfo.savedVouchers+' saved vouchers and '+plan.referenceInfo.referenceItineraries+' reference itineraries.');
+  if(plan.referenceInfo)notify('AI consulted '+plan.referenceInfo.savedVouchers+' saved vouchers and '+plan.referenceInfo.referenceItineraries+' reference itineraries and '+(plan.referenceInfo.approvedRules||0)+' approved rules.');
 }
 
 function matchingRates(region,name){
@@ -1193,11 +1193,11 @@ function intake(ai,f={}){
         if(useAI){
           // Preserve exact, fully understood Pattaya enquiries and their established tariff rules.
           const quick=pattayaShort(values);
-          if(quick){openPattaya(quick,values);const h=plan.referenceInfo;if(h){draft.notes+='\nAI consulted '+h.savedVouchers+' saved vouchers and '+h.referenceItineraries+' reference itineraries; exact requested tours kept.';notify('Voucher history checked; requested Pattaya services retained.');}return;}
+          if(quick&&!plan.referenceInfo?.approvedRules){openPattaya(quick,values);const h=plan.referenceInfo;if(h){draft.notes+='\nAI consulted '+h.savedVouchers+' saved vouchers and '+h.referenceItineraries+' reference itineraries; exact requested tours kept.';notify('Voucher history checked; requested Pattaya services retained.');}return;}
           // For a route-only Bali request, preserve the working rate-based template
           // if the historical suggestion would leave services unpriced.
           const bali=baliShort(values,counts);
-          if(bali&&missingAutomaticRates(plan,values).length&&!missingAutomaticRates(bali,values).length){
+          if(bali&&!plan.referenceInfo?.approvedRules&&missingAutomaticRates(plan,values).length&&!missingAutomaticRates(bali,values).length){
             openAutomaticPlan({...bali,referenceInfo:plan.referenceInfo,historyFallback:true},values);
             notify('Voucher history checked. Used the priceable Bali template because some suggested services lacked a tariff.');return;
           }
@@ -1314,7 +1314,22 @@ function reviewPlan(plan,values,ai){
     },'Create editable draft',true);
 }
 
+// Corrections are explicitly authored and approved, not inferred from every edit.
+function learning(){
+  const rules=db.learningRules||[];
+  const rows=rules.map(r=>`<tr><td><b>${esc(r.region)}</b><small>${r.enabled?'Active':'Inactive'}</small></td><td>${esc(r.instruction)}</td><td>${btn('Edit','learningEdit',r.id)}</td></tr>`).join('');
+  show('AI memory',`<p class="hint">Teach reusable preferences, not guest details or rates. Active rules guide future AI itineraries for their destination. Pricing and capacity still come from the supplier catalogue.</p>${btn('Add correction','learningEdit','','primary','plus')}${makeTable(['Destination','Approved correction',''],rows,'No approved corrections yet.')}`,null,'',true);
+}
+function learningEdit(id='',region='All destinations'){
+  const r=(db.learningRules||[]).find(x=>x.id===id)||{id:'',region,instruction:'',enabled:true};
+  show('Teach AI',`<div class="fields">${select('Applies to','region',r.region,['All destinations',...countries],'wide')}
+    ${field('Reusable correction','instruction',r.instruction,'textarea','wide','Example: For Kuta to Ubud, combine sightseeing and hotel transfer on the same disposal day.','maxlength="400" required rows="5"')}
+    ${select('Status','status',r.enabled?'Active':'Inactive',['Active','Inactive'],'wide')}
+    <p class="wide hint">Use only a general itinerary rule. Do not include guest or agent names, personal data, prices or credentials. Saving an active correction allows the AI to use its text on future requests. Existing bookings and supplier rates are unchanged.</p></div>`,
+    async values=>{await write({action:'saveLearningRule',id:r.id,region:values.region,instruction:values.instruction,enabled:values.status==='Active'});if(draft){notify('AI correction saved. It applies to future AI requests.');}else learning();},'Save correction',true);
+}
 const commands={
+  learning,learningEdit:id=>learningEdit(id),teach:()=>learningEdit('',draft?country(draft.region):'All destinations'),
   menu:()=>document.body.classList.toggle('open'),
   retry:load,
   close:closeModal,

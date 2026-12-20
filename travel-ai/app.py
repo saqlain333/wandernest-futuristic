@@ -434,6 +434,7 @@ def studio_logout(request: Request):
 # Private operations only. The public planner never receives CRM data.
 from crm_assistant import propose
 from crm_history import context as itinerary_context
+from crm_learning import preferences as learned_preferences
 from crm import crm_router, limited_body, failure, reply
 from crm_store import TooLarge
 
@@ -468,8 +469,10 @@ async def plan_quote(request: Request, load):
     try:
         state,_=await load()
         references,hints,info=itinerary_context(state,region,text.split('\nConfirmed counts override request:',1)[0].split('\nPreferences for this query only:',1)[0])
+        rules=learned_preferences(state,region)
+        info['approvedRules']=len(rules)
         async with groq.AsyncGroq(api_key=os.environ['GROQ_API_KEY'],base_url='https://api.groq.com/',timeout=25,max_retries=0) as client:
-            result=await propose(client,os.environ['GROQ_MODEL'],region,text,references,hints)
+            result=await propose(client,os.environ['GROQ_MODEL'],region,text,references,hints,rules)
             return reply(dict(result,referenceInfo=info))
     except Exception:
         return failure('Could not build a safe draft. Check cities and nights, or use Paste Itinerary.',502)
