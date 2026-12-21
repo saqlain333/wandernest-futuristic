@@ -998,7 +998,7 @@ const cleanService=s=>String(s||'').toLowerCase().replace(/^suggested\s*:\s*/,''
 function serviceCategory(name){
   const n=cleanService(name);
   if(/\b(?:inter hotel|intercity|hotel to hotel|hotel transfer)\b/.test(n)&&!/airport/.test(n))return 'Inter-hotel';
-  if(/\bairport\b/.test(n)&&/\b(?:pickup|pick up|drop|arrival|departure|transfer|hotel)\b/.test(n))return 'Airport';
+  if(/\bairport\b/.test(n)&&/\b(?:pickup|pick up|drop|arrival|departure|transfer|hotel|to|from)\b/.test(n))return 'Airport';
   if(/\b(?:disposal|full day car|full day vehicle|private full day car|private full day vehicle)\b/.test(n))return 'Disposal';
   if(/\b(?:pickup|pick up|drop|return transfer|transport|transfer)\b/.test(n))return 'Transfer';
   if(/\b(?:guide)\b/.test(n))return 'Guide';
@@ -1027,13 +1027,91 @@ function baliSlot(x){
   if(/(?:the )?real bali swing/.test(n)&&!/aloha|pioneer|tandem/.test(n))return 'swing';
   return '';
 }
+// Thai itinerary phrases are mapped to the supplier catalogue, not guessed prices.
+// Expand only known products; explicit inclusions that are not offered stay unpriced.
+function thaiService(plan,x,values={}){
+  if(x.thaiKey)return [x];
+  const n=cleanService(x.name), route=dayRoute(plan,x.day).toLowerCase();
+  const privateRide=/\b(?:pvt|private)\b/.test(n), shared=/\b(?:sic|shared)\b/.test(n);
+  const transfer=/\b(?:transfer|transport|pick up|pickup|drop|vehicle)\b/.test(n);
+  const ticket=/\b(?:tickets?|admission|entry|entrance)\b/.test(n);
+  const ticketOnly=ticket&&!/\b(?:with|including) (?:tickets?|admission|entry|entrance)\b/.test(n);
+  const bad=/\b(?:via|stopover|surcharge|night surcharge|extra stop)\b/.test(n);
+  const item=(key,label,category='Activity',basis='Person')=>({ ...x,thaiKey:key,name:label,category,basis });
+  const exact=db.rates.filter(r=>country(r.region)==='Thailand'&&cleanService(r.name)===n);
+  if(exact.length===1&&!(exact[0].category==='Airport'))return [item(n,x.name,exact[0].category,exact[0].basis)];
+  if(bad||[ /\balcazar\b/, /\bno+ng\s*no+ch\b/, /\bsafari world\b/, /\bdinner cruise\b/, /\bcoral island\b/ ].filter(re=>re.test(n)).length>1)return [x];
+  if(serviceCategory(x.name)==='Airport'&&!shared&&!/\b(?:tiger|zoo|tour|sightseeing|lunch|dinner|stop|via)\b/.test(n)){
+    const code=n.match(/\b(bkk|dmk)\b/)?.[1]||(/don mueang|don muang/.test(n)?'dmk':/suvarnabhumi|suv airport/.test(n)?'bkk':'');
+    const assumed=!code&&/bangkok airport|airport.*(?:pattaya|bangkok)|(?:pattaya|bangkok).*airport/.test(n);
+    const airport=code||(assumed?'bkk':'');
+    const city=/\bpattaya\b/.test(n)&&route.includes('pattaya')?'pattaya':
+      /\bbangkok\b/.test(n)&&route.includes('bangkok')?'bangkok':'';
+    if(airport&&city&&!/\b(?:pickup|pick up|arrival)\b.*\b(?:drop|departure)\b|\b(?:drop|departure)\b.*\b(?:pickup|pick up|arrival)\b/.test(n)){
+      const departure=/\b(?:drop|departure)\b/.test(n)||new RegExp(city+'(?: hotel)? to (?:bangkok |bkk |dmk |suvarnabhumi |don mueang )?airport').test(n);
+      const key=city==='bangkok'&&departure&&airport==='dmk'?'bangkok hotel to dmk airport':airport+' airport to '+city+' hotel';
+      return [item(key,x.name+(assumed?' · BKK assumed; confirm airport':''),'Airport','Vehicle')];
+    }
+  }
+  if(serviceCategory(x.name)==='Inter-hotel'&&!shared&&!/\b(?:via|stop|tour|sightseeing|lunch|dinner)\b/.test(n)){
+    const m=n.match(/\b(pattaya|bangkok)(?: hotel)? (?:to )?(pattaya|bangkok)\b/);
+    if(m&&m[1]!==m[2]&&route.includes(m[1])&&route.includes(m[2]))
+      return [item(m[1]+' hotel to '+m[2]+' hotel',x.name,'Inter-hotel','Vehicle')];
+  }
+  if(/\b(?:without transport|no transfers?|no transport|no pickup|own transport|self transfer)\b/.test(n))return [x];
+  let key='',ride='',label='';
+  if(route.includes('pattaya')&&/\balcazar\b/.test(n)&&!/\b(?:premium|deluxe|dinner|meal|combo|other show)\b/.test(n)){
+    const tier=/\bvip\b/.test(n)?'vip':'normal';
+    key='alcazar '+tier+' pattaya';ride=key+' private pickup and drop';label='Alcazar Show · '+(tier==='vip'?'VIP':'Normal seat');
+  }else if(route.includes('pattaya')&&/\bno+ng\s*no+ch\b/.test(n)&&!/\b(?:no lunch|without lunch|no show|without show|elephant|dinosaur|cycling|buffet dinner|safari ride)\b/.test(n)){
+    // "Nong Nooch Safari" is not a named supplier product. If the user
+    // explicitly requests a safari, do not silently replace that inclusion.
+    if(/\bsafari\b/.test(n)&&/no+ng\s*no+ch[^\n.;]{0,50}\bsafari\b/i.test(values.text||''))return [{...x,category:'Activity',basis:'Person'}];
+    const tram=/\btram\b/.test(n)&&!/\b(?:no tram|without tram)\b/.test(n);
+    key='nong nooch garden with show with indian lunch '+(tram?'tram ride':'pattaya');
+    ride=key+' private pickup and drop';label='Nong Nooch Garden · show & Indian lunch'+(tram?' + tram':'')+(/\bsafari\b/.test(n)?' · supplier garden package (no safari ride priced)':'');
+  }else if(route.includes('bangkok')&&/\bsafari world\b/.test(n)&&!/\b(?:without lunch|no lunch|without marine|no marine|safari park only|marine park only)\b/.test(n)){
+    if(shared){if(ticket)return [x];return [item('safari world sic','Safari World · SIC supplier package')];}
+    key='safari world with marine park and lunch bangkok';ride='bangkok to safari to bangkok hotel';label='Safari World · Marine Park & lunch';
+  }else if(route.includes('bangkok')&&/\bdinner cruise\b/.test(n)&&!/\b(?:meridian|princess|white orchid|luxury|royal|opulence|unicorn|sunset)\b/.test(n)){
+    if(shared){if(ticket)return [x];return [item('dinner cruise sic','Dinner cruise · SIC supplier package')];}
+    key='dinner cruise bangkok';ride='bangkok hotel to dinner cruise to bangkok hotel';label='Dinner cruise';
+  }else if(route.includes('pattaya')&&/\bcoral island\b/.test(n)&&shared&&!/\b(?:private|pvt|speedboat only|without lunch|no lunch|parasailing|jet ski|banana boat)\b/.test(n)){
+    return [item('coral sic','Coral Island · SIC supplier package')];
+  }
+  if(!key||shared)return [x];
+  const rideRow=item(ride,label+' · private pickup and drop','Transfer',route.includes('bangkok')&&ride.startsWith('bangkok')?'Vehicle':'Unit');
+  const activity=item(key,label);
+  if(transfer&&!ticket&&!/\b(?:with transfer|including transfer|with pickup|including pickup)\b/.test(n))return [rideRow];
+  // Transport is charged separately for a PVT tour unless tickets-only or
+  // sightseeing transport is excluded; an explicit separate ride is deduped later.
+  return (privateRide||/\b(?:with transfer|including transfer|with pickup|including pickup)\b/.test(n)||values.tourMode==='Private (PVT)')&&!ticketOnly&&values.tourMode!=='Not required'?[activity,rideRow]:[activity];
+}
+function pricingServices(plan,values){
+  if(plan.region!=='Thailand')return plan.services;
+  const groups=plan.services.map(x=>thaiService(plan,x,values));
+  const explicit=new Set(groups.filter(g=>g.length===1&&g[0].thaiKey).map(g=>g[0].day+'|'+g[0].thaiKey));
+  const generated=new Set();
+  return groups.flatMap(g=>g.filter(x=>{
+    if(g.length===1||!x.thaiKey)return true;
+    const k=x.day+'|'+x.thaiKey;
+    if(explicit.has(k)||generated.has(k))return false;
+    generated.add(k);return true;
+  }));
+}
 function automaticRate(plan,x,arrival){
   const region=plan.region,cat=serviceCategory(x.name),name=cleanService(x.name);
   if(cat==='Airport'&&/\b(?:pickup|pick up|arrival)\b/.test(name)&&/\b(?:drop|departure)\b/.test(name))return null;
   const regionRates=db.rates.filter(r=>country(r.region)===region);
   const slot=region==='Bali'?baliSlot(x):'';
   let candidates=[];
-  if(slot&&slot!=='move'&&!/\b(?:sic|shared)\b/.test(name)){
+  if(region==='Thailand'&&!x.thaiKey&&['Airport','Inter-hotel'].includes(cat)){
+    const normalized=thaiService(plan,x);
+    if(normalized.length===1&&normalized[0].thaiKey)x=normalized[0];
+  }
+  if(x.thaiKey){
+    candidates=regionRates.filter(r=>cleanService(r.name)===x.thaiKey&&r.category===x.category&&r.basis===x.basis);
+  }else if(slot&&slot!=='move'&&!/\b(?:sic|shared)\b/.test(name)){
     candidates=regionRates.filter(r=>r.slot===slot||(slot==='south-airport'&&r.category==='Airport'&&r.basis==='Vehicle'&&/nusa dua/i.test(r.name)&&/sanur/i.test(r.name)));
   }else{
     // Exact normalized names plus a safe removal of generic "ticket" suffix.
@@ -1041,7 +1119,7 @@ function automaticRate(plan,x,arrival){
     const normalize=s=>cleanService(s).replace(/\b(?:entry tickets?|entrance tickets?|tickets?|admission|entry fee)$/,'').replace(/\b(?:with|and)\b/g,' ').replace(/\s+/g,' ').trim();
     candidates=regionRates.filter(r=>(!cat||r.category===cat)&&normalize(r.name)===normalize(x.name));
   }
-  if(!candidates.length&&region==='Thailand'&&!cat){
+  if(!candidates.length&&region==='Thailand'&&!cat&&!x.thaiKey){
     const aliases=[
       [/^(?:coral island|coral island tour) (?:sic|shared)(?: tour)?$/,'coral sic'],
       [/^alcazar(?: show)? (?:standard|normal)(?: seat)?$/,'alcazar normal pattaya'],
@@ -1051,7 +1129,7 @@ function automaticRate(plan,x,arrival){
     const key=aliases.find(([pattern])=>pattern.test(name))?.[1];
     if(key)candidates=regionRates.filter(r=>r.category==='Activity'&&cleanService(r.name)===key);
   }
-  if(region==='Thailand'&&cat==='Airport'){
+  if(region==='Thailand'&&cat==='Airport'&&!x.thaiKey){
     const route=dayRoute(plan,x.day).toLowerCase(),code=name.match(/\b(bkk|dmk)\b/)?.[1];
     if(code&&route.includes('pattaya')&&/\bpattaya\b/.test(name)&&!/tiger|zoo|via|stop|sic|shared|bangkok hotel/.test(name)){
       candidates=regionRates.filter(r=>r.category==='Airport'&&r.basis==='Vehicle'&&cleanService(r.name)===code+' airport to pattaya hotel');
@@ -1092,20 +1170,20 @@ function automaticRate(plan,x,arrival){
 }
 // Preview tariff matches without depending on a currently open costing draft.
 function missingAutomaticRates(plan,values){
-  return plan.services.filter(x=>!automaticRate(plan,x,values.arrival)&&
+  return pricingServices(plan,values).filter(x=>!automaticRate(plan,x,values.arrival)&&
     !(plan.region==='Bali'&&serviceCategory(x.name)==='Inter-hotel'&&
       !/\b(?:separate|standalone|only transfer)\b/i.test(x.name)&&
       plan.services.some(y=>y.day===x.day&&serviceCategory(y.name)==='Disposal'&&automaticRate(plan,y,values.arrival))));
 }
 function automaticLines(plan,values){
-  const matched=plan.services.map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
+  const matched=pricingServices(plan,values).map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
   const lines=matched.map(({x,rate})=>{
     if(rate){const line=fromRate(rate,x.day,x.name.replace(/^Suggested:\s*/i,''));
       if(line.category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name))line.separate=true;
       return line;}
-    const category=serviceCategory(x.name)|| (x.slot==='move'?'Inter-hotel':x.slot==='full'?'Disposal':'Other');
+    const category=x.category||serviceCategory(x.name)|| (x.slot==='move'?'Inter-hotel':x.slot==='full'?'Disposal':'Other');
     return {...blankLine(x.day),name:x.name.replace(/^Suggested:\s*/i,''),category,
-      basis:category==='Disposal'||category==='Airport'||category==='Inter-hotel'?'Vehicle':'Unit',
+      basis:x.basis||(category==='Disposal'||category==='Airport'||category==='Inter-hotel'?'Vehicle':'Unit'),
       separate:category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name)};
   });
   if(plan.region==='Vietnam'){
@@ -1364,6 +1442,7 @@ function validatePlan(plan){
 }
 function reviewPlan(plan,values,ai){
   const nights=validatePlan(plan);
+  plan={...plan,services:pricingServices(plan,values)};
   lastInput={ai,values};
   const choices=plan.services.map(x=>matchingRates(plan.region,x.name));
   const preferred=plan.services.map(x=>automaticRate(plan,x,values.arrival)?.id||'');
@@ -1388,7 +1467,7 @@ function reviewPlan(plan,values,ai){
         if(id==='omit')return;
         if(!name||!Number.isInteger(day)||day<1||day>nights+1)throw Error('Check service day and description.');
         const rate=choices[i].find(r=>r.id===id);
-        rows.push({rate,day,name});
+        rows.push({rate,day,name,category:plan.services[i].category,basis:plan.services[i].basis});
       });
       if(!rows.length)throw Error('Keep at least one service.');
       closeModal();
@@ -1396,8 +1475,8 @@ function reviewPlan(plan,values,ai){
       attachContact(agentBy(values.agentId));
       Object.assign(draft,detailsFrom(values),{region:plan.region,stops:plan.stops,nights,base:currency(plan.region),
         adults:plan.adults,children:plan.children,infants:plan.infants});
-      draft.lines=rows.map(({rate,day,name})=>rate?fromRate(rate,day,name):
-        {...blankLine(day),name,category:'Other',basis:'Unit'});
+      draft.lines=rows.map(({rate,day,name,category,basis})=>rate?fromRate(rate,day,name):
+        {...blankLine(day),name,category:category||serviceCategory(name)||'Other',basis:basis||'Unit'});
       dirty=true;editor();
     },'Create editable draft',true);
 }

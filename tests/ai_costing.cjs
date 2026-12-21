@@ -50,6 +50,50 @@ assert.equal(automaticRate({region:'Bali',stops:[{city:'Nusa Dua',nights:3}]},{d
 const airport=rate('pickup','Airport','Vehicle',{name:'BKK Airport TO PATTAYA HOTEL',region:'Bangkok & Pattaya',city:'Pattaya'});
 db.rates=[airport,{...airport,id:'drop',name:'PATTAYA HOTEL TO BKK Airport'}];
 assert.equal(automaticRate({region:'Thailand',stops:[{city:'Pattaya',nights:3}]},{day:4,name:'PATTAYA HOTEL TO BKK Airport'},'2027-03-01').id,'pickup');
+// Regression: actual AI wording from 2N Pattaya + 2N Bangkok.
+const th=(id,city,category,basis,name)=>rate(id,category,basis,{region:'Bangkok & Pattaya',city,name,currency:'THB'});
+db.rates=[
+  th('bkk','Pattaya','Airport','Vehicle','BKK Airport TO PATTAYA HOTEL'),
+  th('dmk','Pattaya','Airport','Vehicle','DMK AIRPORT TO PATTAYA HOTEL'),
+  th('move','Pattaya','Inter-hotel','Vehicle','PATTAYA HOTEL TO BANGKOK HOTEL'),
+  th('alc','Pattaya','Activity','Person','ALCAZAR NORMAL PATTAYA'),
+  th('alc-ride','Pattaya','Transfer','Unit','ALCAZAR NORMAL PATTAYA · private pickup and drop'),
+  th('vip','Pattaya','Activity','Person','ALCAZAR VIP PATTAYA'),
+  th('vip-ride','Pattaya','Transfer','Unit','ALCAZAR VIP PATTAYA · private pickup and drop'),
+  th('garden','Pattaya','Activity','Person','NONG NOOCH GARDEN with Show WITH INDIAN LUNCH PATTAYA'),
+  th('garden-ride','Pattaya','Transfer','Unit','NONG NOOCH GARDEN with Show WITH INDIAN LUNCH PATTAYA · private pickup and drop'),
+  th('tram','Pattaya','Activity','Person','NONG NOOCH GARDEN with Show WITH INDIAN LUNCH + TRAM RIDE'),
+  th('tram-ride','Pattaya','Transfer','Unit','NONG NOOCH GARDEN with Show WITH INDIAN LUNCH + TRAM RIDE · private pickup and drop'),
+  th('safari','Bangkok','Activity','Person','SAFARI WORLD WITH MARINE PARK AND LUNCH BANGKOK'),
+  th('safari-ride','Bangkok','Transfer','Vehicle','BANGKOK TO SAFARI TO BANGKOK HOTEL'),
+  th('bkk-bangkok','Bangkok','Airport','Vehicle','BKK Airport TO BANGKOK HOTEL'),
+  th('dmk-drop','Bangkok','Airport','Vehicle','Bangkok Hotel TO DMK AIRPORT'),
+];
+const thai={region:'Thailand',stops:[{city:'Pattaya',nights:2},{city:'Bangkok',nights:2}],...counts,services:[
+  {day:1,name:'Airport transfer – Bangkok Airport to Pattaya (PVT)'},
+  {day:1,name:'Alcazar Show (PVT)'},
+  {day:2,name:'Nong Nooch Safari (PVT)'},
+  {day:3,name:'Intercity transfer – Pattaya to Bangkok (PVT)'},
+  {day:4,name:'Safari World (PVT)'},
+  {day:5,name:'Bangkok hotel to Bangkok airport (PVT)'}
+]};
+const thaiValues={arrival:'2027-03-01',text:'2N Pattaya 2N Bangkok Alcazar and Nong Nooch'};
+draft={region:'Thailand'};
+const thaiLines=automaticLines(thai,thaiValues);
+assert.equal(thaiLines.map(l=>l.rateId).join(','),'bkk,alc,alc-ride,garden,garden-ride,move,safari,safari-ride,bkk-bangkok');
+assert.match(thaiLines[0].label,/BKK assumed/);
+assert.match(thaiLines[3].label,/no safari ride priced/);
+assert.equal(missingAutomaticRates(thai,thaiValues).length,0);
+const thaiCase=(services,values={})=>automaticLines({...thai,services}, {...thaiValues,...values});
+assert.equal(thaiCase([{day:1,name:'DMK airport to Pattaya (PVT)'}]).map(l=>l.rateId).join(','),'dmk');
+assert.equal(thaiCase([{day:5,name:'Bangkok hotel to DMK airport departure'}]).map(l=>l.rateId).join(','),'dmk-drop');
+assert.equal(thaiCase([{day:1,name:'Alcazar VIP (PVT)'},{day:1,name:'Alcazar VIP return transfer'}]).map(l=>l.rateId).join(','),'vip,vip-ride');
+assert.equal(thaiCase([{day:2,name:'Nong Nooch with tram ride (PVT)'}]).map(l=>l.rateId).join(','),'tram,tram-ride');
+assert.equal(thaiCase([{day:1,name:'Alcazar show tickets (PVT)'}]).map(l=>l.rateId).join(','),'alc');
+assert.equal(thaiCase([{day:1,name:'Alcazar show (PVT)'}],{tourMode:'Not required'}).map(l=>l.rateId).join(','),'alc');
+assert.equal(thaiCase([{day:2,name:'Nong Nooch Safari (PVT)'}],{text:'Nong Nooch Safari'}).filter(l=>l.rateId).length,0);
+assert.equal(thaiCase([{day:1,name:'Bangkok Airport to Pattaya via tiger zoo (PVT)'}]).filter(l=>l.rateId).length,0);
+assert.equal(thaiCase([{day:1,name:'Bangkok airport to Pattaya SIC'}]).filter(l=>l.rateId).length,0);
 const vn=(id,city,category,basis,name,slot,source)=>rate(id,category,basis,{region:'Vietnam',city,name,slot,source,currency:'USD'});
 db.rates=[vn('dan','Da Nang','Airport','Vehicle','Da Nang airport ↔ city hotel','tsa-airport','3.ROAD · 1'),
           vn('han','Hanoi','Airport','Vehicle','Hanoi airport ↔ city hotel','tsa-airport','3.ROAD · 2'),
