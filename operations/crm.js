@@ -1112,7 +1112,7 @@ function phuketServices(plan,x){
   const krabi=city==='krabi',phuket=city==='phuket';
   const airport=/\b(?:airport|hkt|kbv)\b/.test(n)&&/arrival|departure|drop|pickup|pick up|transfer|hotel|resort/.test(n);
   const isHkt=/phuket airport|\bhkt\b|airport phuket/.test(n),isKbv=/krabi airport|\bkbv\b|airport krabi/.test(n);
-  const departure=/checkout|check out|drop|departure/.test(n);
+  const departure=/checkout|check out|drop|departure|(?:hotel|resort) to (?:[a-z]+ )?airport|(?:hotel|resort) to (?:hkt|kbv)\b/.test(n);
   const serviceCity=departure?route.split(' → ')[0]:city;
   const tiger=/\b(?:tiger kingdom|tiger park|tiger medium|tiger big|tiger smallest)\b/.test(n);
   const tigerTicket=()=>{
@@ -1151,7 +1151,7 @@ function phuketServices(plan,x){
     return list;
   }
   if((/enroute|en route/.test(n)||/phuket city tour/.test(n)&&/tiger|dolphin|rock/.test(n))&&sic)return [{...x,hktUnmatched:true,name:x.name+' · PVT only; confirm',category:'Transfer',basis:'Vehicle'}];
-  const cross=/phuket|patong/.test(n)&&/krabi|ao nang/.test(n)&&/checkout|check out|intercity|inter hotel|hotel transfer|transfer/.test(n)&&/phuket/.test(route)&&/krabi/.test(route);
+  const cross=/phuket|patong/.test(n)&&/krabi|ao nang/.test(n)&&/checkout|check out|intercity|inter hotel|hotel transfer|transfer|hotel to/.test(n)&&/phuket/.test(route)&&/krabi/.test(route);
   const khaoCross=/khao lak|khaolak/.test(n)&&/checkout|check out|intercity|inter hotel|transfer/.test(n);
   if((cross||khaoCross)&&!airport&&!sic){
     const enroute=/enroute|en route|\+/.test(x.name.toLowerCase());
