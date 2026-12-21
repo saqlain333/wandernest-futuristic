@@ -678,6 +678,7 @@ function editLine(item,idx=-1){
   const modes=rate?.fleet?.map(v=>v.name)||[];
   const manualVehicle=!rate||rate.fleet.some(v=>!v.capacity);
   const unitPickup=rate?.category==='Transfer'&&basis==='Unit'&&(/verify capacity/i.test(rate.note)||/private pickup and drop/i.test(rate.name));
+  const thaiPickup=unitPickup&&rate.region==='Bangkok & Pattaya'&&country(draft.region)==='Thailand';
   const linked=rate?`<div class="wide"><strong>${esc(rate.name)}</strong><small>${esc(rate.supplier)} · ${esc(rate.source)} · ${esc(rate.basis)}</small>
       <div class="pair blocktop"><b>${ratePrice(rate)}</b>${tariffLabel(rate)}</div><small>${esc(rate.note)}</small>
       ${rate.approved?`<small>${dateStr(rate.start)} – ${dateStr(rate.end)}</small>`:''}</div>
@@ -690,8 +691,9 @@ function editLine(item,idx=-1){
     ${basis==='Room/night'?field('Nights','nights',item.nights,'number')+field('Room type & occupancy','occupancy',item.occupancy,'text','','Deluxe · 2 adults') :''}
     ${basis==='Vehicle'?(rate?select('Vehicle','vehicle',item.vehicle||'Auto',['Auto',...modes]):field('Vehicle','vehicle',item.vehicle,'text','','Private car')) +
       (manualVehicle?field('Seats per vehicle','capacity',item.capacity||'','number','','Confirm seats'):'')+
-      `<p class="wide hint">All guests including infants count towards seats. Check space for luggage. Increase minimum vehicles if needed.</p>`:''}
-    ${unitPickup?field('Seats per pickup vehicle','capacity',item.capacity||'','number','wide','Confirm supplier vehicle seats for larger groups'):''}
+      `<p class="wide hint">All guests including infants count towards seats. In Thailand, Auto uses the Sedan / Innova / Van mix where all three rates exist. Check luggage space; increase minimum vehicles if needed.</p>`:''}
+    ${unitPickup?field(thaiPickup?'Seats per pickup vehicle (optional override)':'Seats per pickup vehicle','capacity',item.capacity||'','number','wide',thaiPickup?'Auto: Sedan / Innova / Van combination':'Confirm supplier vehicle seats for larger groups'):''}
+    ${thaiPickup?'<p class="wide hint">Auto uses the Thailand vehicle mix and the same pickup tariff per vehicle. Leave seats blank for automatic selection.</p>':''}
     ${draft.region==='Bali'&&item.category==='Inter-hotel'?`<div class="wide">${check('Separate transfer outside disposal','separate',item.separate)}<small>Within a same-day disposal, the hotel move is included automatically. Confirm route and hours.</small></div>`:''}
     </div>`,f=>{
       readLine(f);

@@ -127,6 +127,35 @@ class Pricing(unittest.TestCase):
         j.lines[0].day=2
         self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
 
+    def test_thailand_vehicle_combinations(self):
+        rate=Rate(name='Airport ride',region=BKK,category='Airport',basis='Vehicle',currency='INR',
+                  fleet=[dict(name='Car',capacity=3,rate='100'),dict(name='Innova',capacity=4,rate='140'),
+                         dict(name='Van',capacity=10,rate='200')])
+        pickup=Rate(name='Tour · private pickup and drop',region=BKK,category='Transfer',
+                    basis='Unit',currency='INR',rate='50',note='Per pickup/drop. Verify capacity.')
+        catalogue=[rate.model_dump(),pickup.model_dump()]
+        # Full vans plus one tier appropriate to the remainder, not all vans.
+        for pax,airport,pickups in [(1,100,50),(3,100,50),(4,140,50),(5,200,50),(10,200,50),
+                                   (11,300,100),(13,300,100),(14,340,100),(15,400,100),
+                                   (20,400,100),(21,500,150),(24,540,150),(25,600,150),(30,600,150)]:
+            j=trip(Line(rateId=rate.id),Line(day=2,rateId=pickup.id),region='Thailand',adults=pax)
+            res=calculate(j,catalogue,TODAY)
+            self.assertTrue(res['ready'],(pax,res))
+            self.assertEqual(res['rows'][0]['amount'],f'{airport:.2f}')
+            self.assertEqual(res['rows'][1]['amount'],f'{pickups:.2f}')
+        j=trip(Line(rateId=rate.id),Line(day=2,rateId=pickup.id),region='Thailand',adults=11)
+        res=calculate(j,catalogue,TODAY)
+        for row in res['rows']:
+            self.assertIn('1 × Commuter Van',row['detail'])
+            self.assertIn('1 × Sedan',row['detail'])
+        j.lines[0].vehicle='Van'
+        self.assertEqual(calculate(j,catalogue,TODAY)['rows'][0]['amount'],'400.00')
+        j.lines[0].vehicle=''
+        j.lines[0].qty=3
+        self.assertEqual(calculate(j,catalogue,TODAY)['rows'][0]['amount'],'400.00')
+        j.lines[1].capacity=3
+        self.assertEqual(calculate(j,catalogue,TODAY)['rows'][1]['amount'],'200.00')
+
     def test_undated_rates_can_quote_without_approval(self):
         rate=Rate(region=BALI,name='Ticket',currency='INR',rate='25')
         job=trip(Line(rateId=rate.id))
@@ -148,7 +177,8 @@ class Pricing(unittest.TestCase):
     def test_group_pickups_and_scope_checks(self):
         r=Rate(region=BKK,name='Show · private pickup and drop',category='Transfer',
                basis='Unit',currency='INR',rate='100',note='Per pickup/drop. Verify capacity.')
-        j=trip(Line(rateId=r.id),region=BKK,adults=25)
+        j=trip(Line(rateId=r.id),region=HKT,adults=25)
+        r.region=HKT
         self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
         j.lines[0].capacity=10
         result=calculate(j,[r.model_dump()],TODAY)

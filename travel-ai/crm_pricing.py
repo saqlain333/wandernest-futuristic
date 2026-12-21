@@ -5,7 +5,7 @@ from decimal import Decimal as D, ROUND_HALF_UP, InvalidOperation
 from typing import Literal
 from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from crm_rates import BALI, THAI_REGIONS, REGIONS, KINDS, BASES, CURRENCY
+from crm_rates import BALI, BKK, THAI_REGIONS, REGIONS, KINDS, BASES, CURRENCY
 
 
 def uid():
@@ -153,6 +153,33 @@ def fx_rate(job,cur):
     return fx
 
 
+# User-confirmed Thailand allocation: fill 10-seat vans, then choose a
+# 3-seat sedan, 4-seat Innova/SUV, or a further van for the remainder.
+THAI_VEHICLE_LABELS = {3: 'Sedan', 4: 'Innova / SUV', 10: 'Commuter Van'}
+
+def thai_mix(pax, minimum, rates_by_capacity):
+    vans, extra = divmod(pax, 10)
+    counts = {10: vans, 4: 0, 3: 0}
+    if extra:
+        counts[3 if extra <= 3 else 4 if extra == 4 else 10] += 1
+    # Quantity is the user's minimum number of vehicles, not a number of trips.
+    counts[3] += max(0, minimum - sum(counts.values()))
+    used = [(cap, count) for cap, count in counts.items() if count]
+    value = sum(amount(rates_by_capacity[cap]) * count for cap, count in used)
+    detail = ' + '.join(f'{count} × {THAI_VEHICLE_LABELS[cap]} ({rates_by_capacity[cap]} each)'
+                        for cap, count in used)
+    return value, detail
+
+
+def standard_thai_fleet(fleet):
+    # Other supplier fleets (coaches, different capacities, missing rates)
+    # continue to use their own actual vehicle data and manual overrides.
+    by_capacity = {cap: [v.rate for v in fleet if v.capacity == cap] for cap in THAI_VEHICLE_LABELS}
+    if all(len(options) == 1 for options in by_capacity.values()):
+        return {cap: options[0] for cap, options in by_capacity.items()}
+    return None
+
+
 def calculate(job, catalogue, today=None):
     """Resolve linked services from the authoritative tariff, never browser totals."""
     today = today or date.today()
@@ -288,7 +315,10 @@ def calculate(job, catalogue, today=None):
                 value=D(0)
             elif s.basis=='Vehicle':
                 fleet=s.fleet if isinstance(s,Rate) else []
-                if fleet:
+                thai_rates = standard_thai_fleet(fleet) if job.region in THAI_REGIONS and not line.vehicle else None
+                if thai_rates:
+                    value, detail = thai_mix(pax, line.qty, thai_rates)
+                elif fleet:
                     known=sorted([x for x in fleet if x.capacity],key=lambda x:x.capacity)
                     auto=next((x for x in known if x.capacity>=pax),known[-1] if known else None)
                     car=next((x for x in fleet if x.name==line.vehicle),None) if line.vehicle else auto
@@ -298,12 +328,13 @@ def calculate(job, catalogue, today=None):
                     vehicle,cap,unit=car.name,car.capacity or line.capacity,car.rate
                 else:
                     vehicle,cap,unit=line.vehicle or 'Private car',line.capacity,s.rate
-                if not cap:
-                    issues.append('Confirm vehicle capacity')
-                    raise ValueError()
-                count=max(line.qty,(pax+cap-1)//cap)
-                value=amount(unit)*count
-                detail=f'{vehicle} × {count} · {unit} each'
+                if not thai_rates:
+                    if not cap:
+                        issues.append('Confirm vehicle capacity')
+                        raise ValueError()
+                    count=max(line.qty,(pax+cap-1)//cap)
+                    value=amount(unit)*count
+                    detail=f'{vehicle} × {count} · {unit} each'
             elif s.basis=='Person':
                 charges=[(job.adults,s.rate,'adult'),(job.children,s.child,'child'),(job.infants,s.infant,'infant')]
                 missing=[k for n,r,k in charges if n and r=='']
@@ -314,15 +345,18 @@ def calculate(job, catalogue, today=None):
                 detail=' + '.join(f'{n*line.qty} × {r}' for n,r,k in charges if n)
             elif s.category=='Transfer' and s.basis=='Unit' and isinstance(s,Rate) and (
                     'verify capacity' in s.note.casefold() or 'private pickup and drop' in s.name.casefold()):
-                # Single-price Thailand rides have no fleet capacity in the sheet.
-                # Preserve the existing small-party estimate but never quote a
-                # larger group as one pickup without a confirmed seats value.
-                if not line.capacity and pax>3:
-                    issues.append('Confirm seats per pickup vehicle for this group')
-                    raise ValueError()
-                count=max(line.qty,(pax+line.capacity-1)//line.capacity if line.capacity else 1)
-                value=amount(s.rate)*count
-                detail=f'{count} vehicle(s) × {s.rate}'
+                # The user confirmed that Bangkok/Pattaya's flat PVT pickup
+                # tariff is the SAME per vehicle for all three standard sizes.
+                # Do not extend this pricing assumption to other suppliers/regions.
+                if job.region in THAI_REGIONS and s.region==BKK and not line.capacity:
+                    value, detail = thai_mix(pax, line.qty, dict.fromkeys(THAI_VEHICLE_LABELS, s.rate))
+                else:
+                    if not line.capacity and pax>3:
+                        issues.append('Confirm seats per pickup vehicle for this group')
+                        raise ValueError()
+                    count=max(line.qty,(pax+line.capacity-1)//line.capacity if line.capacity else 1)
+                    value=amount(s.rate)*count
+                    detail=f'{count} vehicle(s) × {s.rate}'
             elif s.basis=='Room/night':
                 value=amount(s.rate)*line.qty*line.nights
                 detail=f'{line.qty} room × {line.nights} nights × {s.rate}'
