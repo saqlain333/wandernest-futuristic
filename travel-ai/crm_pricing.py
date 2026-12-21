@@ -184,6 +184,40 @@ def calculate(job, catalogue, today=None):
     services = [(line,rates.get(line.rateId) or line) for line in job.lines]
     disposal_days = {l.day for l,s in services if s.category=='Disposal' and s.basis=='Vehicle'}
     route=[stop.city.casefold() for stop in job.stops for _ in range(stop.nights)]
+    # Validate the structured enquiry against actual priced lines, rather than
+    # trusting AI text to preserve required inclusions.
+    mode_required = ('Private (PVT)', 'Shared (SIC)', 'Mixed')
+    airports = {l.day for l,t in services if t.category=='Airport'}
+    if job.airportMode in mode_required:
+        if 1 not in airports or job.nights+1 not in airports:
+            errors.append('Add required arrival and departure airport transfers.')
+    elif job.airportMode=='Not required' and airports:
+        errors.append('Airport transfers were excluded; remove them or update the enquiry.')
+    hotels = [(l,t) for l,t in services if t.category=='Hotel']
+    if job.scope=='Include hotels':
+        covered={d for l,t in hotels for d in range(l.day,l.day+l.nights)}
+        if covered!=set(range(1,job.nights+1)):
+            errors.append('Hotel-inclusive package needs accommodation for every night.')
+    elif job.scope=='Land only · no hotel' and hotels:
+        errors.append('Land-only package excludes hotels; remove them or update the enquiry.')
+    if job.hotelMode=='Not required' and any(t.category=='Inter-hotel' for l,t in services):
+        errors.append('Hotel transfers were excluded; remove them or update the enquiry.')
+    if job.tourMode=='Not required' and any(t.category=='Disposal' or (t.category=='Transfer' and re.search(r'tour|sightseeing|private pickup and drop',t.name,re.I)) for l,t in services):
+        errors.append('Sightseeing transfers were excluded; remove them or update the enquiry.')
+    if job.hotelMode in mode_required and route:
+        # A domestic flight connection uses airport rides, not an invented road tariff.
+        for d in range(2,len(route)+1):
+            if route[d-1]!=route[d-2] and not (any(l.day==d and t.category=='Inter-hotel' for l,t in services)
+                    or sum(l.day==d and t.category=='Airport' for l,t in services)>=2):
+                errors.append('Add hotel transfer or both flight-connection rides on day '+str(d)+'.')
+    # The imported TSA road tariff explicitly excludes its mandatory daily
+    # operations fee. Do not approve a package that silently drops that fee.
+    road_suppliers={t.supplier for l,t in services if isinstance(t,Rate) and
+                    t.region=='Vietnam' and t.source.startswith('3.ROAD') and t.basis=='Vehicle'}
+    for supplier in road_suppliers:
+        fee_ids={r['id'] for r in catalogue if r.get('slot')=='tsa-operations' and r.get('supplier')==supplier}
+        if fee_ids and sum(l.qty for l,t in services if l.rateId in fee_ids)<job.nights+1:
+            errors.append('Add the supplier operations and daily water fee for all travel days.')
     seen, bundled = set(), set()
     total = D(0)
     for i,(line,s) in enumerate(services):
@@ -278,6 +312,17 @@ def calculate(job, catalogue, today=None):
                     raise ValueError()
                 value=sum(n*amount(r) for n,r,k in charges if n)*line.qty
                 detail=' + '.join(f'{n*line.qty} × {r}' for n,r,k in charges if n)
+            elif s.category=='Transfer' and s.basis=='Unit' and isinstance(s,Rate) and (
+                    'verify capacity' in s.note.casefold() or 'private pickup and drop' in s.name.casefold()):
+                # Single-price Thailand rides have no fleet capacity in the sheet.
+                # Preserve the existing small-party estimate but never quote a
+                # larger group as one pickup without a confirmed seats value.
+                if not line.capacity and pax>3:
+                    issues.append('Confirm seats per pickup vehicle for this group')
+                    raise ValueError()
+                count=max(line.qty,(pax+line.capacity-1)//line.capacity if line.capacity else 1)
+                value=amount(s.rate)*count
+                detail=f'{count} vehicle(s) × {s.rate}'
             elif s.basis=='Room/night':
                 value=amount(s.rate)*line.qty*line.nights
                 detail=f'{line.qty} room × {line.nights} nights × {s.rate}'
@@ -293,6 +338,20 @@ def calculate(job, catalogue, today=None):
         rows.append(dict(amount=str(converted) if converted is not None else None,detail=detail,
                          included=included,issues=issues,category=s.category,currency=s.currency,
                          day=line.day,name=name,net=str(value) if value is not None else None))
+    warnings=[]
+    if road_suppliers:
+        warnings.append('TSA road rates exclude VAT and applicable peak, mountain-road, single-service, early/late and driver supplements. Confirm and enter any applicable extras.')
+    if job.enquiry:
+        from crm_history import services as named_activities
+        region='Thailand' if job.region in THAI_REGIONS else job.region
+        explicit=set()
+        for part in re.split(r'[;\n]',job.enquiry):
+            if not re.search(r'\b(?:no|not|without|exclude|optional|or)\b',part,re.I):
+                explicit.update(named_activities(region,part))
+        matched=set(named_activities(region,' '.join((l.label or l.name)+' '+t.name for l,t in services)))
+        missing=sorted(explicit-matched-{stop.city for stop in job.stops})
+        if missing:
+            warnings.append('Check original enquiry: '+', '.join(missing)+' not recognized in costing.')
     unpriced=any(r['amount'] is None for r in rows)
     if total<=0:
         errors.append('Trip cost must be positive.')
@@ -300,7 +359,7 @@ def calculate(job, catalogue, today=None):
     profit=money(mark*total/100 if job.mode=='Percent' else mark*(paying if job.mode=='Paying pax' else 1))
     sale=total+profit+D(job.tax or '0')
     issue_count=sum(bool(r['issues']) for r in rows)
-    return dict(rows=rows,errors=errors,count=issue_count,ready=not errors and not issue_count,
+    return dict(rows=rows,errors=errors,warnings=warnings,count=issue_count,ready=not errors and not issue_count,
                 categories={k:str(v) for k,v in categories.items()},subtotal=str(total),
                 selling=None if unpriced or job.markup=='' else str(money(sale)),
                 profit=None if unpriced or job.markup=='' else str(profit),

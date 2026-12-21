@@ -47,6 +47,7 @@ private sightseeing day, and separately name each attraction admission or
 explicit ticket package (not a second generic tour price). On the hotel change
 day combine the vehicle disposal sightseeing with a single inter-hotel transfer
 row naming both cities; keep the transfer separate if explicitly requested.
+For Vietnam, distinguish a private road vehicle fare from separate attraction admission; specify the city and exact private road route. A shared SIC tour is a single service with its actual inclusions, not another private vehicle or duplicate entrance fee. For Ba Na Hills specify cable car only or cable car with buffet lunch according to the request; split private transport into its own row. Never attach guide charges to airport-only rides.
 Use specific attraction names and include airport code and hotel city where
 known. Do not invent a transfer, ticket or hotel when excluded by the user.
 Exclude names, contact details, booking IDs, prices, monetary amounts and

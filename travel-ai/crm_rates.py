@@ -2,7 +2,7 @@
 import io
 import re
 import zipfile
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from hashlib import sha256
 from xml.etree import ElementTree as ET
 
@@ -36,7 +36,7 @@ def read_workbook(raw):
         result = {}
         for tab in tabs:
             name = tab.get('name','').strip().upper()
-            if name not in ('TRANSPORT','TOURIST ATTRACTION FEES-TICKETS','PHUKET KRABI SAMUI','PATTAYA BANGKOK','RATES'):
+            if name not in ('TRANSPORT','TOURIST ATTRACTION FEES-TICKETS','PHUKET KRABI SAMUI','PATTAYA BANGKOK','RATES','3.ROAD','5. SIGHTSEEING','6.SIC TOURS'):
                 continue
             ref = next(v for k,v in tab.attrib.items() if k.endswith('}id'))
             path = refs[ref].removeprefix('/xl/')
@@ -80,6 +80,10 @@ def price(val):
 def parse_rates(raw, supplier):
     result, skipped = [], []
     tabs = read_workbook(raw)
+    if any(t in tabs for t in ('3.ROAD','5. SIGHTSEEING','6.SIC TOURS')):
+        result,skipped=tsa_rates(tabs,supplier)
+        if result and len(result)<=1200:return {'rates':result,'skipped':skipped}
+        raise ValueError('No unambiguous TSA rates found')
     for tab, rows in tabs.items():
         dest = {'TRANSPORT':BALI,'TOURIST ATTRACTION FEES-TICKETS':BALI,
                 'PATTAYA BANGKOK':BKK,'PHUKET KRABI SAMUI':HKT}.get(tab)
@@ -206,3 +210,131 @@ def parse_rates(raw, supplier):
         raise ValueError('Unsupported or empty sheet')
     return {'rates':result,'skipped':skipped}
 
+
+# This supplier template publishes road-distance norms and separate USD/km
+# vehicle tariffs. Use actual cached numbers and passenger/luggage capacities;
+# never treat kilometres as money or infer Cambodian vehicle prices.
+TSA_CITIES = {
+    'hanoi':'Hanoi','danang':'Da Nang','da nang':'Da Nang','hoi an':'Hoi An',
+    'hcmc':'Ho Chi Minh City','saigon hcmc':'Ho Chi Minh City',
+    'sapa':'Sapa','pqc':'Phu Quoc','phu quoc':'Phu Quoc','dalat':'Da Lat',
+    'nhatrang':'Nha Trang','nha trang':'Nha Trang','hue':'Hue',
+    'ninh binh':'Ninh Binh','halong bay':'Ha Long Bay','mekong delta':'Mekong Delta',
+    'vung tau':'Vung Tau','quang binh phong nha ke bang':'Quang Binh',
+    'siem reap':'Siem Reap','phnom penh':'Phnom Penh','phom penh':'Phnom Penh',
+}
+def tsa_city(text):
+    return TSA_CITIES.get(re.sub(r'[^a-z0-9]+',' ',text.casefold()).strip(),'')
+
+def tsa_money(value):
+    if value.casefold()=='free': return '0'
+    try:
+        n=Decimal(value)
+        if not n.is_finite() or n<0 or n>Decimal('1000000000'):return ''
+        return price(format(n.quantize(Decimal('.0001'),rounding=ROUND_HALF_UP),'f'))
+    except (InvalidOperation,ValueError):
+        return ''
+
+def tsa_rates(tabs,supplier):
+    result,skipped,seen=[],[],{}
+    def add(tab,row,city,name,category,basis,unit='',fleet=None,note='',slot='',child='',infant=''):
+        if not city or (unit=='' and not fleet):return
+        region='Cambodia' if city in ('Siem Reap','Phnom Penh') else 'Vietnam'
+        source=f'{tab} · {row}'
+        name=name[:300]
+        key=(region,city,name.casefold(),category,basis)
+        item=dict(id=rate_id(supplier,region,source,name,category,basis),supplier=supplier,
+            region=region,city=city,name=name,category=category,basis=basis,currency='USD',
+            rate=unit,child=child,infant=infant,fleet=fleet or [],start='',end='',
+            approved=False,source=source,note=note[:500],slot=slot,minimum=1)
+        old=seen.get(key)
+        if old:
+            if (old['rate'],old['fleet'],old['child'],old['infant'])==(unit,item['fleet'],child,infant):return
+            old['note']=(old['note'][:450]+' Conflicting duplicate.').strip()
+            item['note']=(item['note'][:450]+' Conflicting duplicate.').strip()
+        else:seen[key]=item
+        result.append(item)
+    road=tabs.get('3.ROAD',{})
+    fleet=[]
+    vehicle_header=next((i for i,r in road.items() if 'PRICE/KM (USD)' in r[4].upper() and 'VEHICLE SIZE' in r[1].upper()),None)
+    if vehicle_header:
+        for i,r in sorted(road.items()):
+            if i<=vehicle_header or not r[0].isdigit():continue
+            seats=re.search(r'(\d+)\s*pax max',r[5],re.I)
+            unit=tsa_money(r[4])
+            # Standard fleet only; avoid silently selecting premium/electric or
+            # same-driver supplements. Keep one published tariff per capacity.
+            if not seats or not unit or 'VIP' in r[1].upper() or re.search(r'electric|same driver',r[2],re.I):continue
+            cap=int(seats[1])
+            if not any(v['capacity']==cap for v in fleet):
+                fleet.append(dict(name=r[1][:60],capacity=cap,rate=unit))
+    fleet.sort(key=lambda v:v['capacity'])
+    road_note='Road norm × USD/km; one checked bag per pax. VAT, driver meals/accommodation, peak and other supplements excluded; confirm when applicable.'
+    if fleet:
+        paired={}
+        for i,r in sorted(road.items()):
+            if i>=vehicle_header:break
+            city=tsa_city(r[1]);label=r[2]; km=tsa_money(r[4])
+            if not city or city in ('Siem Reap','Phnom Penh') or not label or not km or not Decimal(km)>0:continue
+            low=label.casefold();remarks=r[5].casefold()
+            if 'surcharge' in low:continue
+            if 'airport' in low and ('4-7 seater' in remarks or 'all bus-size' in remarks) and not re.search(r'city tour|lunch|dinner|\+',low):
+                # Pair only the same city/zone; Phu Quoc rows describe different zones.
+                if city=='Phu Quoc':
+                    skipped.append(f'3.ROAD · {i} · separate airport zones need manual pricing');continue
+                pair=paired.setdefault(city,{})
+                pair['small' if '4-7 seater' in remarks else 'bus']=(i,Decimal(km),label)
+                continue
+            if re.search(r'airport|train station|air/train',low):category='Airport' if 'airport' in low else 'Transfer'
+            elif re.search(r'full day|half day|disposal|city tour',low) or r[3] in ('FD','HD'):category='Disposal'
+            else:category='Transfer'
+            vehicles=[{**v,'rate':tsa_money(str(Decimal(v['rate'])*Decimal(km)))} for v in fleet]
+            add('3.ROAD',i,city,city+' · '+label,category,'Vehicle',fleet=vehicles,
+                note=(road_note+' '+r[5])[:500])
+        for city,pair in paired.items():
+            if 'small' not in pair or 'bus' not in pair:continue
+            vehicles=[]
+            for v in fleet:
+                row=pair['small' if v['capacity']<=3 else 'bus']
+                vehicles.append({**v,'rate':tsa_money(str(Decimal(v['rate'])*row[1]))})
+            add('3.ROAD',pair['small'][0],city,city+' airport ↔ city hotel · Private transfer','Airport','Vehicle',
+                fleet=vehicles,note=road_note+' Small/bus-specific distance norms; city zone only.',slot='tsa-airport')
+    city=''
+    for i,r in sorted(tabs.get('5. SIGHTSEEING',{}).items()):
+        name=r[0]
+        if not name:continue
+        if not r[1] and not r[5]:
+            city=tsa_city(name) or ('' if name.isupper() else city)
+            continue
+        unit=tsa_money(r[5])
+        if not city or unit=='' or re.search(r'closed|stop sales|per (?:car|boat|vehicle|hour|group|room|canoe)|weekday|weekend|week day|holiday|weight|\baged?\b',name,re.I):
+            if unit:skipped.append(f'5. SIGHTSEEING · {i} · special condition or unit; verify manually')
+            continue
+        # There are two height/age bands; the CRM cannot assume one child fare.
+        notes='Adult ticket. Child/infant use the supplier age/height bands; enter confirmed child/infant prices if needed. '+r[8]
+        add('5. SIGHTSEEING',i,city,name,'Activity','Person',unit=unit,note=notes)
+    city=''
+    for i,r in sorted(tabs.get('6.SIC TOURS',{}).items()):
+        if 'phu quoc island' in r[0].casefold():city='Phu Quoc'
+        if not r[0].isdigit():continue
+        city=tsa_city(r[1]) or (city if not r[1] else '')
+        name=r[2];unit=tsa_money(r[8])
+        if not name or not city or unit=='' or re.search(r'\d+[-–]days?|closed|stop sales',name,re.I):
+            if name:skipped.append(f'6.SIC TOURS · {i} · route or conditions need manual pricing')
+            continue
+        add('6.SIC TOURS',i,city,'SIC · '+name,'Activity','Person',unit=unit,
+            note=('Shared tour; child rates unconfirmed. Pickup: '+r[5]+' · '+r[4]+' · '+r[9])[:500])
+    if road:
+        # Read the mandatory per-person daily operations fee from the source note.
+        for i,r in sorted(road.items()):
+            if 'handling fee' in r[2].casefold() and 'mandatory' in r[2].casefold():
+                m=re.search(r'([0-9]+(?:\.[0-9]+)?)\s*USD per person per day',r[3],re.I)
+                if m:
+                    fee=tsa_money(m[1])
+                    add('3.ROAD',i,'Hanoi','Operations fee and daily water','Other','Person',unit=fee,
+                        child=fee,infant=fee,note='Mandatory per guest per day for this supplier road package; apply quantity equal to all travel days.',slot='tsa-operations')
+                break
+        skipped.append('3.ROAD · Cambodia transport and special supplements require a confirmed local tariff.')
+        skipped.append('3.ROAD · VAT and seasonal, single-service, mountain-road and timing supplements are excluded from base road rates; confirm and enter separately.')
+    skipped.append('4.GUIDE and hotel sheets · confirm guide group band and accommodation rates separately; no automatic airport guide.')
+    return result,skipped

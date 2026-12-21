@@ -454,7 +454,7 @@ function renderPrice(res){
   $('review').innerHTML=locked?tag(jobEntry().status+' · Saved snapshot','ok'):
     (res.ready?banner('Cost checks passed. Review the offer before approval.','ok'):
      banner([...res.errors,...(res.count?[res.count+' service rows need review.']:[])].join(' ')))+
-     btn('Save draft','save','','full')+
+     (res.warnings||[]).map(w=>banner(w)).join('')+btn('Save draft','save','','full')+
      `<button type="button" class="primary full blocktop" data-act="approve" ${res.ready?'':'disabled'}>Review & approve ${icon('arrow-right')}</button>`;
 }
 const confirmedServices=e=>!!e.operations?.length&&e.operations.every(x=>x.status==='Confirmed');
@@ -607,7 +607,7 @@ function reviewRates(){
 function importRates(){
   show('Import supplier rates',`<div class="fields">${field('Supplier','supplier','','text','wide','Supplier name','required maxlength="100"')}
     <label class="wide">Excel workbook<input type="file" accept=".xlsx" id="workbook" required></label></div>
-    <p class="hint blocktop">Supports the Bali and Thailand sheet layouts. Imports numeric values and cached Excel results. Recalculate and save in Excel first. Review skipped rows manually.</p>
+    <p class="hint blocktop">Supports Bali, Thailand and Vietnam/Cambodia TSA sheet layouts. Only unambiguous tariffs are imported. Imports numeric values and cached Excel results. Recalculate and save in Excel first. Review skipped rows manually.</p>
     <details class="blocktop"><summary>Custom Excel layout</summary><p class="hint">Use a sheet named Rates with a header row, then columns A–K in this order.</p>
     <p class="hint">Destination, City, Service, Category, Basis, Currency, Price, Child, Infant, Vehicle capacity, Notes.</p>
     <p class="hint">Destinations · ${db.regions.map(esc).join(' / ')}<br>Categories · ${kinds.join(' / ')}<br>Bases · ${bases.join(' / ')}</p></details>`,
@@ -677,6 +677,7 @@ function editLine(item,idx=-1){
   const rate=getRate(item.rateId),basis=rate?.basis||item.basis;
   const modes=rate?.fleet?.map(v=>v.name)||[];
   const manualVehicle=!rate||rate.fleet.some(v=>!v.capacity);
+  const unitPickup=rate?.category==='Transfer'&&basis==='Unit'&&(/verify capacity/i.test(rate.note)||/private pickup and drop/i.test(rate.name));
   const linked=rate?`<div class="wide"><strong>${esc(rate.name)}</strong><small>${esc(rate.supplier)} · ${esc(rate.source)} · ${esc(rate.basis)}</small>
       <div class="pair blocktop"><b>${ratePrice(rate)}</b>${tariffLabel(rate)}</div><small>${esc(rate.note)}</small>
       ${rate.approved?`<small>${dateStr(rate.start)} – ${dateStr(rate.end)}</small>`:''}</div>
@@ -685,11 +686,12 @@ function editLine(item,idx=-1){
     `<div class="fields">${linked}
     ${rate&&item.category==='Hotel'?field('Stay city','city',item.city||rate.city):''}
     ${field('Day','day',item.day,'number','','','required')}
-    ${field(basis==='Room/night'?'Rooms':basis==='Vehicle'?'Minimum vehicles':'Quantity','qty',item.qty,'number','','','required')}
+    ${field(basis==='Room/night'?'Rooms':(basis==='Vehicle'||unitPickup)?'Minimum vehicles':'Quantity','qty',item.qty,'number','','','required')}
     ${basis==='Room/night'?field('Nights','nights',item.nights,'number')+field('Room type & occupancy','occupancy',item.occupancy,'text','','Deluxe · 2 adults') :''}
     ${basis==='Vehicle'?(rate?select('Vehicle','vehicle',item.vehicle||'Auto',['Auto',...modes]):field('Vehicle','vehicle',item.vehicle,'text','','Private car')) +
       (manualVehicle?field('Seats per vehicle','capacity',item.capacity||'','number','','Confirm seats'):'')+
       `<p class="wide hint">All guests including infants count towards seats. Check space for luggage. Increase minimum vehicles if needed.</p>`:''}
+    ${unitPickup?field('Seats per pickup vehicle','capacity',item.capacity||'','number','wide','Confirm supplier vehicle seats for larger groups'):''}
     ${draft.region==='Bali'&&item.category==='Inter-hotel'?`<div class="wide">${check('Separate transfer outside disposal','separate',item.separate)}<small>Within a same-day disposal, the hotel move is included automatically. Confirm route and hours.</small></div>`:''}
     </div>`,f=>{
       readLine(f);
@@ -1008,6 +1010,7 @@ function baliSlot(x){
   const n=cleanService(x.name),cat=serviceCategory(x.name);
   if(cat==='Airport'){
     if(/\b(?:kuta|tuban|legian|seminyak|kerobokan)\b/.test(n)&&!/\b(?:ubud|uluwatu|tanah lot|nusa dua|jimbaran|sanur|canggu|denpasar)\b/.test(n))return 'kuta';
+    if(/\b(?:nusa dua|jimbaran|sanur|canggu|denpasar)\b/.test(n)&&!/\b(?:kuta|tuban|legian|seminyak|kerobokan|ubud|uluwatu|tanah lot)\b/.test(n))return 'south-airport';
     if(/\b(?:ubud|uluwatu|tanah lot)\b/.test(n)&&!/\b(?:kuta|tuban|legian|seminyak|kerobokan|nusa dua|jimbaran|sanur|canggu|denpasar)\b/.test(n))return 'ubud';
   }
   if(cat==='Disposal'&&!/half day|lempuyang|besakih|git git|candidasa|night|sunrise|lovina/.test(n))return 'full';
@@ -1031,7 +1034,7 @@ function automaticRate(plan,x,arrival){
   const slot=region==='Bali'?baliSlot(x):'';
   let candidates=[];
   if(slot&&slot!=='move'&&!/\b(?:sic|shared)\b/.test(name)){
-    candidates=regionRates.filter(r=>r.slot===slot);
+    candidates=regionRates.filter(r=>r.slot===slot||(slot==='south-airport'&&r.category==='Airport'&&r.basis==='Vehicle'&&/nusa dua/i.test(r.name)&&/sanur/i.test(r.name)));
   }else{
     // Exact normalized names plus a safe removal of generic "ticket" suffix.
     // Avoid choosing a different airport, tour tier or inclusion from vague token overlap.
@@ -1048,10 +1051,36 @@ function automaticRate(plan,x,arrival){
     const key=aliases.find(([pattern])=>pattern.test(name))?.[1];
     if(key)candidates=regionRates.filter(r=>r.category==='Activity'&&cleanService(r.name)===key);
   }
-  if(!candidates.length&&region==='Thailand'&&cat==='Airport'){
+  if(region==='Thailand'&&cat==='Airport'){
     const route=dayRoute(plan,x.day).toLowerCase(),code=name.match(/\b(bkk|dmk)\b/)?.[1];
-    if(code&&route.includes('pattaya')&&/\bpattaya\b/.test(name)&&!/tiger|zoo|via|stop|sic|shared/.test(name)){
+    if(code&&route.includes('pattaya')&&/\bpattaya\b/.test(name)&&!/tiger|zoo|via|stop|sic|shared|bangkok hotel/.test(name)){
       candidates=regionRates.filter(r=>r.category==='Airport'&&r.basis==='Vehicle'&&cleanService(r.name)===code+' airport to pattaya hotel');
+    }else if(!candidates.length&&code&&route.includes('bangkok')&&/\bbangkok\b/.test(name)&&!/pattaya|tiger|zoo|via|stop|sic|shared/.test(name)){
+      candidates=regionRates.filter(r=>r.category==='Airport'&&r.basis==='Vehicle'&&cleanService(r.name)===code+' airport to bangkok hotel');
+    }
+  }
+  if(!candidates.length&&region==='Vietnam'){
+    const normal=s=>cleanService(s).replace(/\bda nang\b/g,'danang').replace(/\bba na\b/g,'bana');
+    const n=normal(x.name);
+    const route=normal(dayRoute(plan,x.day));
+    const inCity=r=>route.includes(normal(r.city));
+    if(cat==='Airport'&&!/\b(?:via|stop|tour|lunch|dinner|sic|shared|surcharge|night|early|late|outside)\b/.test(n)){
+      const named=regionRates.filter(r=>r.slot==='tsa-airport'&&inCity(r)&&normal(r.city)&&n.includes(normal(r.city)));
+      candidates=named.length?named:regionRates.filter(r=>r.slot==='tsa-airport'&&inCity(r));
+    }else if(/\b(?:transfer|transport|disposal|vehicle)\b/.test(n)&&!/sic|shared/.test(n)){
+      if(/bana hills/.test(n)&&!/hoi an|hue|lunch|ticket/.test(n)){
+        candidates=regionRates.filter(r=>r.source?.startsWith('3.ROAD')&&r.city==='Da Nang'&&normal(r.name)==='danang bana danang');
+      }else if(/city tour/.test(n)&&/half day|full day/.test(n)&&!/lunch|dinner|airport|ticket|guide|sightseeing/.test(n)){
+        const duration=n.includes('half day')?'half day':'full day';
+        candidates=regionRates.filter(r=>r.source?.startsWith('3.ROAD')&&inCity(r)&&r.category==='Disposal'&&normal(r.name).includes(duration+' city tour')&&!/airport|dinner|lunch/.test(normal(r.name)));
+      }
+    }else if(/bana hills/.test(n)&&/cable car|golden bridge|ticket|admission/.test(n)&&!/sic|shared|fast track|vip|without cable|no cable/.test(n)){
+      const meal=/\b(?:with|buffet) lunch\b/.test(n);
+      candidates=regionRates.filter(r=>r.city==='Da Nang'&&r.source?.startsWith('5. SIGHTSEEING')&&
+        /^bana hills cable car (?:with lunch combo )?golden bridge fantasy park$/.test(normal(r.name))&&/lunch/.test(normal(r.name))===meal);
+    }else if(/bana hills/.test(n)&&/\b(?:sic|shared)\b/.test(n)){
+      const meal=/\b(?:with|buffet) lunch\b/.test(n),noMeal=/\b(?:no meal|without lunch|no lunch)\b/.test(n);
+      if(meal||noMeal)candidates=regionRates.filter(r=>r.city==='Da Nang'&&r.source?.startsWith('6.SIC TOURS')&&normal(r.name)===(meal?'sic full day bana hills with buffet lunch l':'sic full day bana hills no meal'));
     }
   }
   const date=offset(arrival,x.day-1);
@@ -1070,7 +1099,7 @@ function missingAutomaticRates(plan,values){
 }
 function automaticLines(plan,values){
   const matched=plan.services.map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
-  return matched.map(({x,rate})=>{
+  const lines=matched.map(({x,rate})=>{
     if(rate){const line=fromRate(rate,x.day,x.name.replace(/^Suggested:\s*/i,''));
       if(line.category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name))line.separate=true;
       return line;}
@@ -1079,6 +1108,19 @@ function automaticLines(plan,values){
       basis:category==='Disposal'||category==='Airport'||category==='Inter-hotel'?'Vehicle':'Unit',
       separate:category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name)};
   });
+  if(plan.region==='Vietnam'){
+    const suppliers=[...new Set(matched.filter(m=>m.rate?.source?.startsWith('3.ROAD')&&m.rate.basis==='Vehicle').map(m=>m.rate.supplier))];
+    for(const supplier of suppliers){
+      const fees=db.rates.filter(r=>r.slot==='tsa-operations'&&r.supplier===supplier);
+      if(fees.length===1){
+        const days=1+plan.stops.reduce((n,s)=>n+s.nights,0);
+        const existing=lines.filter(l=>l.rateId===fees[0].id);
+        if(!existing.length)lines.push({...fromRate(fees[0],1,'Operations fee and daily water · '+days+' days'),qty:days});
+        else if(existing.length===1)existing[0].qty=days;
+      }
+    }
+  }
+  return lines;
 }
 function openAutomaticPlan(plan,values){
   const nights=validatePlan(plan);

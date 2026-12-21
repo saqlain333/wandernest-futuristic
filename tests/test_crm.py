@@ -145,6 +145,24 @@ class Pricing(unittest.TestCase):
         rate.rate=''
         self.assertFalse(calculate(job,[rate.model_dump()],TODAY)['ready'])
 
+    def test_group_pickups_and_scope_checks(self):
+        r=Rate(region=BKK,name='Show · private pickup and drop',category='Transfer',
+               basis='Unit',currency='INR',rate='100',note='Per pickup/drop. Verify capacity.')
+        j=trip(Line(rateId=r.id),region=BKK,adults=25)
+        self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
+        j.lines[0].capacity=10
+        result=calculate(j,[r.model_dump()],TODAY)
+        self.assertTrue(result['ready'])
+        self.assertEqual(result['subtotal'],'300.00')
+        j.airportMode='Private (PVT)'
+        self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
+        j.airportMode=''
+        j.scope='Include hotels'
+        self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
+        j.scope=''
+        j.tourMode='Not required'
+        self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
+
     def test_hotel_validity_room_nights_and_last_service(self):
         r=Rate(name='Stay',region=BALI,category='Hotel',basis='Room/night',currency='INR',
                rate='100.25',approved=True,start='2026-05-01',end='2026-05-02')

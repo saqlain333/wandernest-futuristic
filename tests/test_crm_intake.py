@@ -42,7 +42,8 @@ class Intake(unittest.TestCase):
         job.pendingDetails=False
         job.arrival='2026-06-01'
         job.markup='10'
-        job.lines=[Line(name='Test ride',rate='200',basis='Unit')]
+        job.lines=[Line(name='Test arrival',category='Airport',rate='100',basis='Unit'),
+                   Line(name='Test departure',category='Airport',day=job.nights+1,rate='100',basis='Unit')]
         save_case(state,dict(job=job.model_dump(),status='Approved',confirmed=True),now)
         self.assertEqual(len(state['jobs']),1)
         msg=quote_payload(state['jobs'][0])

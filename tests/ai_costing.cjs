@@ -44,5 +44,21 @@ assert.equal(automaticRate(p,{day:1,name:'Airport pickup and drop DPS to Kuta ho
 assert.equal(automaticRate(p,{day:1,name:'Airport pickup DPS to Kuta hotel SIC'},'2027-03-01'),null);
 db.rates.push(rate('kuta','Airport','Vehicle',{id:'another'}));
 assert.equal(automaticRate(p,{day:1,name:'Airport pickup DPS to Kuta hotel'},'2027-03-01'),null);
+
+db.rates=[rate('south','Airport','Vehicle',{name:'DPS airport ↔ Hotel (Nusa Dua / Sanur)',slot:''})];
+assert.equal(automaticRate({region:'Bali',stops:[{city:'Nusa Dua',nights:3}]},{day:1,name:'DPS airport pickup Nusa Dua hotel'},'2027-03-01').id,'south');
+const airport=rate('pickup','Airport','Vehicle',{name:'BKK Airport TO PATTAYA HOTEL',region:'Bangkok & Pattaya',city:'Pattaya'});
+db.rates=[airport,{...airport,id:'drop',name:'PATTAYA HOTEL TO BKK Airport'}];
+assert.equal(automaticRate({region:'Thailand',stops:[{city:'Pattaya',nights:3}]},{day:4,name:'PATTAYA HOTEL TO BKK Airport'},'2027-03-01').id,'pickup');
+const vn=(id,city,category,basis,name,slot,source)=>rate(id,category,basis,{region:'Vietnam',city,name,slot,source,currency:'USD'});
+db.rates=[vn('dan','Da Nang','Airport','Vehicle','Da Nang airport ↔ city hotel','tsa-airport','3.ROAD · 1'),
+          vn('han','Hanoi','Airport','Vehicle','Hanoi airport ↔ city hotel','tsa-airport','3.ROAD · 2'),
+          vn('fee','Hanoi','Other','Person','Operations fee and daily water','tsa-operations','3.ROAD · 3')];
+const v={region:'Vietnam',stops:[{city:'Da Nang',nights:3},{city:'Hanoi',nights:2}],services:[{day:1,name:'Da Nang airport pickup PVT'},{day:4,name:'Da Nang airport drop'},{day:4,name:'Hanoi airport pickup'},{day:6,name:'Hanoi hotel to airport departure'}]};
+draft={region:'Vietnam'};
+const vl=automaticLines(v,{arrival:'2027-03-01'});
+assert.equal(vl.map(l=>l.rateId).join(','),'dan,dan,han,han,fee');
+assert.equal(vl.at(-1).qty,6);
+assert.equal(automaticRate(v,{day:1,name:'Da Nang airport pickup SIC'},'2027-03-01'),null);
 console.log('AI costing routes, matches, exceptions and day allocation passed');
 `,{assert,console,Date,Map,Set});
