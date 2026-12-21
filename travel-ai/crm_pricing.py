@@ -227,11 +227,14 @@ def calculate(job, catalogue, today=None):
                 issues.append('Review multiple hotel moves')
             bundled.add(line.day)
         if not included and isinstance(s,Rate):
-            if not s.approved:
-                issues.append('Rate pending review')
-            elif not start or not s.start or not s.end or start.isoformat()<s.start or (
-                    start+timedelta(days=last-line.day)).isoformat()>s.end:
+            # Supplier-sheet and manually entered prices are usable immediately.
+            # Respect any explicit validity dates without inventing dates for undated rates.
+            if (s.start or s.end) and (not start or
+                    (s.start and start.isoformat()<s.start) or
+                    (s.end and (start+timedelta(days=last-line.day)).isoformat()>s.end)):
                 issues.append('Check validity on service date')
+            if not s.approved and 'Conflicting duplicate' in s.note:
+                issues.append('Conflicting supplier prices; select or edit the correct rate')
             if paying<s.minimum:
                 issues.append('Minimum '+str(s.minimum)+' paying guests')
             if job.children and job.region==BALI and s.basis=='Person' and (

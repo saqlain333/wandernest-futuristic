@@ -100,11 +100,10 @@ function home(tab,filter=''){
   const stats=['Open enquiries','Follow-ups due','Quotations','Confirmed trips'].map((name,i)=>
     `<button class="stat" data-act="stat" data-id="${i}"><span class="tile">${icon(['inbox','clock','file-text','calendar-check'][i])}</span><span><b>${db.jobs.filter([active,due,quoted,booked][i]).length}</b><small>${name}</small></span></button>`).join('');
   const cards=routeNames.map((r,i)=>`<button class="trip ${'abc'[i]}" data-act="start" data-id="${i}"><span><b>${esc(r)}</b><small>${['3N Kuta · 2N Ubud','2N Pattaya · 2N Bangkok','3N Phuket · 2N Krabi'][i]}</small></span><span class="arrow">${icon('arrow-up-right')}</span></button>`).join('');
-  const pending=db.rates.filter(r=>!r.approved).length;
   const list=`<section class="panel"><div class="toolbar"><h2>${['Enquiry list','Guest quotations','Booking register'][tab]}</h2>
     ${search('find','Search name or ref') }${ctrl('All destinations','dest',db.regions)}
     ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
-  const starters=`<div class="panel pad"><h3>Start a query</h3><small>Try 3 N Pattaya Coral Alcazar Noong Nooch 3 pax</small><div class="actions blocktop">${btn('Quick estimate','quick','','primary')}${btn('AI Costing','ai')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2>${pending?btn(pending+' rates to review','view',3,'subtle','book-open'):''}</div><div class="trips">${cards}</div>`;
+  const starters=`<div class="panel pad"><h3>Start a query</h3><small>Try 3 N Pattaya Coral Alcazar Noong Nooch 3 pax</small><div class="actions blocktop">${btn('Quick estimate','quick','','primary')}${btn('AI Costing','ai')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2></div><div class="trips">${cards}</div>`;
   $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
     btn('Trip workflow','tripQueue')+btn('Reports','reports')+'<a class="btn" href="/studio#register">Agent sales</a>'+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
     (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
@@ -535,8 +534,8 @@ function progress(e){
 }
 
 
-const tariffState=r=>!r.approved?'Pending':r.end<db.today?'Expired':r.start>db.today?'Upcoming':'Active';
-const tariffLabel=r=>tag(tariffState(r),({Active:'ok',Pending:'warn',Expired:'warn',Upcoming:'blue'})[tariffState(r)]);
+const tariffState=r=>r.end&&r.end<db.today?'Expired':r.start&&r.start>db.today?'Upcoming':!r.approved&&r.note?.includes('Conflicting duplicate')?'Conflict':'Active';
+const tariffLabel=r=>tag(tariffState(r),({Active:'ok',Conflict:'warn',Expired:'warn',Upcoming:'blue'})[tariffState(r)]);
 function ratePrice(r){
   return r.fleet.length?r.fleet.map(v=>esc(v.name)+' · '+fmt(v.rate,r.currency)).join('<br>'):
     `${fmt(r.rate,r.currency)}${r.basis==='Person'?`<small>Child ${fmt(r.child===''?null:r.child,r.currency)}</small>`:''}`;
@@ -557,8 +556,8 @@ function rateRows(picking=false){
     <td><span class="rate-title"><b>${esc(r.name)}</b></span><small>${esc(r.region)} · ${esc(r.category)} · ${esc(r.supplier)}</small>
     <small>${esc(r.source)}</small></td>
     <td class="nowrap">${ratePrice(r)}<small>${esc(r.basis)}</small></td>
-    <td>${tariffLabel(r)}${r.approved?`<small>${dateStr(r.start)} – ${dateStr(r.end)}</small>`:''}</td>
-    <td>${picking?btn('Select','pick',r.id):mini('Review rate','rateEdit',r.id,'pencil')}</td></tr>`).join(''),'No matching rates');
+    <td>${tariffLabel(r)}${r.start||r.end?`<small>${dateStr(r.start)} – ${dateStr(r.end)}</small>`:''}</td>
+    <td>${picking?btn('Select','pick',r.id):mini('Edit rate','rateEdit',r.id,'pencil')}</td></tr>`).join(''),'No matching rates');
   if(!picking){
     $('markAll').checked=!!ids.length&&ids.every(id=>selected.has(id));
     $('markAll').onchange=()=>{for(const id of ids)$('markAll').checked?selected.add(id):selected.delete(id);rateRows()};
@@ -571,12 +570,12 @@ function rateRows(picking=false){
 }
 function counter(){
   $('rateBtn').disabled=!selected.size;
-  $('rateBtn').textContent='Review selected ('+selected.size+')';
+  $('rateBtn').textContent='Set validity ('+selected.size+')';
 }
 function rateGrid(pick){
   return `<div class="toolbar">${search('query','Find service, supplier or city')}
     ${pick?'':ctrl('All destinations','regionFilter',db.regions)}
-    ${ctrl('All services','kind',kinds)}${ctrl('All states','approval',['Pending','Active','Upcoming','Expired'])}</div>
+    ${ctrl('All services','kind',kinds)}${ctrl('All states','approval',['Active','Upcoming','Expired','Conflict'])}</div>
     <div class="pair" style="padding:0 20px 14px">${pick?'':`<label class="check"><input type="checkbox" id="markAll">Select filtered</label>`}
     <small id="matches"></small>${pick?'':`<button class="primary" id="rateBtn" data-act="review"></button>`}</div>
     <div id="rateList" class="${pick?'scroll pick':''}"></div>`;
@@ -587,10 +586,8 @@ function bindGrid(pick){
 }
 function ratesPage(){
   selected.clear();
-  const pending=db.rates.filter(r=>!r.approved).length;
-  $('main').innerHTML=heading('Supplier rates',db.rates.length+' services · '+pending+' pending review',
+  $('main').innerHTML=heading('Supplier rates',db.rates.length+' services',
     btn('Import Excel','import','','','upload')+btn('Add rate','rateNew','','primary','plus'))+
-    (pending?banner('Pending rates are for internal estimates only. Confirm the currency, validity and inclusions before approving. Changed prices create new versions.'):'')+
     `<section class="panel">${rateGrid(false)}</section>`;
   bindGrid(false);
 }
@@ -598,14 +595,14 @@ function reviewRates(){
   const items=db.rates.filter(x=>selected.has(x.id));
   const cur=items[0].currency;
   if(items.some(r=>r.currency!==cur))return notify('Choose one currency at a time.');
-  show('Review '+items.length+' rates',`${banner('Confirm the supplier, dates, currency and all prices below. Only use a new validity window if reconfirmed by the supplier.')}
+  show('Set validity for '+items.length+' rates',`${banner('Confirm the supplier, dates, currency and all prices below. Only use a new validity window if reconfirmed by the supplier.')}
     <div class="scroll pick">${makeTable(['Service','Price','Supplier'],items.map(x=>`<tr><td>${esc(x.name)}<small>${esc(x.note)}</small></td><td class="nowrap">${ratePrice(x)}</td><td>${esc(x.supplier)}</td></tr>`).join(''))}</div>
     <div class="fields blocktop">${field('Valid from','start','','date','','','required')+field('Valid through','end','','date','','','required')}</div>
     <div class="blocktop">${check('I verified these '+cur+' rates and dates with the supplier.','verified')}</div>`,async f=>{
       if(!f.verified)throw Error('Confirm supplier review before approval.');
       await write({action:'approveRates',ids:[...selected],start:f.start,end:f.end,currency:cur,confirmed:true});
-      ratesPage();notify('Selected rates approved.');
-    },'Approve rates',true);
+      ratesPage();notify('Rate validity saved.');
+    },'Save validity',true);
 }
 function importRates(){
   show('Import supplier rates',`<div class="fields">${field('Supplier','supplier','','text','wide','Supplier name','required maxlength="100"')}
@@ -620,10 +617,10 @@ function importRates(){
       const data=await request({supplier:f.supplier},file);
       preview=data.rates;
       const diff=r=>{const old=getRate(r.id);return old?ratePrice(old):'New service'};
-      show('Compare supplier prices',banner('Review the import. Unchanged entries are skipped. New and changed rates stay pending. No active price is overwritten.','ok')+
+      show('Compare supplier prices',banner('Review the import. Unchanged entries are skipped. New rates are available for costing immediately. Conflicting matches must be resolved; existing quotations are unchanged.','ok')+
         `<div class="scroll pick">${makeTable(['Service','Current','Incoming'],preview.map(r=>`<tr><td>${esc(r.name)}<small>${esc(r.source)}</small></td><td>${diff(r)}</td><td>${ratePrice(r)}</td></tr>`).join(''))}</div>
         ${data.skipped.length?`<details class="blocktop"><summary>${data.skipped.length} rows for manual review</summary>${data.skipped.map(s=>`<small>${esc(s)}</small>`).join('')}</details>`:''}`,
-        async()=>{const old=db.rates.length;await write({action:'importRates',rates:preview});ratesPage();notify((db.rates.length-old)+' rates added for review.')},'Import pending rates',true);
+        async()=>{const old=db.rates.length;await write({action:'importRates',rates:preview});ratesPage();notify((db.rates.length-old)+' rates imported.')},'Import rates',true);
     },'Preview changes');
 }
 
@@ -644,7 +641,7 @@ function priceFields(item){
     field('Supplier','supplier',item.supplier,'text','','Internal')+field('City or zone','city',item.city)+
     select('Category','category',item.category,kinds)+select('Pricing basis','basis',item.basis,bases)+
     select('Currency','currency',item.currency,db.currencies)+
-    (item.basis==='Vehicle'&&item.fleet?.length?'':field(pax?'Adult price':'Unit price','rate',item.rate,'number','','Pending'))+
+    (item.basis==='Vehicle'&&item.fleet?.length?'':field(pax?'Adult price':'Unit price','rate',item.rate,'number','','Enter price'))+
     (pax?field('Child price','child',item.child,'number')+field('Infant price','infant',item.infant,'number'):'');
 }
 function editRate(r){
@@ -652,14 +649,14 @@ function editRate(r){
   if(hasFleet&&!r.fleet.length)r.fleet=[{name:'Car',capacity:0,rate:r.rate}];
   const options=hasFleet?r.fleet.map((v,i)=>field('Vehicle','v'+i,v.name)+field('Capacity','c'+i,v.capacity,'number')+
     field('Per vehicle','p'+i,v.rate,'number')).join(''):'';
-  show('Supplier rate',`${r.approved?banner('Saving will create a new pending version. Existing approved quotations remain unchanged.','ok'):''}
+  show('Supplier rate',`${r.approved?banner('Saving will create a new rate version. Existing approved quotations remain unchanged.','ok'):''}
     <div class="fields">${select('Destination','region',r.region,db.regions,'wide')+priceFields(r)}
     ${field('Min. paying pax','minimum',r.minimum,'number')}
     ${hasFleet?`<div class="wide fields three">${options}</div>`:''}
     ${field('Conditions (internal)','note',r.note,'textarea','wide')}
     <div class="wide hint">${esc(r.source)}</div></div>`,async f=>{
-      readRate(f);await write({action:'editRate',rates:[r]});ratesPage();notify('Saved for review.');
-    },'Save pending rate');
+      readRate(f);await write({action:'editRate',rates:[r]});ratesPage();notify('Rate saved.');
+    },'Save rate');
   function readRate(f){
     for(const k of ['name','supplier','basis','currency','region','category','city','note','rate','child','infant','minimum'])if(k in f)r[k]=f[k];
     r.fleet=hasFleet&&f.basis==='Vehicle'?r.fleet.map((_,i)=>({name:f['v'+i],capacity:+f['c'+i],rate:f['p'+i]})):[];
@@ -1061,7 +1058,7 @@ function automaticRate(plan,x,arrival){
   const valid=candidates.filter(r=>r.approved&&date&&r.start<=date&&r.end>=date);
   if(valid.length===1)return valid[0];
   if(valid.length>1)return null;
-  // A unique sheet rate still gives a provisional estimate; the server flags its validity.
+  // Use a unique undated sheet rate; the server checks any explicit validity dates.
   return candidates.length===1?candidates[0]:null;
 }
 // Preview tariff matches without depending on a currently open costing draft.
@@ -1333,7 +1330,7 @@ function reviewPlan(plan,values,ai){
     <small>${esc([agentBy(values.agentId)?.agency,values.scope,values.airportMode&&'Airport · '+values.airportMode,values.hotelMode&&'Hotel · '+values.hotelMode,values.tourMode&&'Tours · '+values.tourMode].filter(Boolean).join(' / '))}</small>
     <p>${paxTotal(plan)} pax · ${plan.adults} adults · ${plan.children} children · ${plan.infants} infants</p>
     ${transferWarning(plan.services)}<details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(values.text)}</p></details>
-    <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Recognized supplier rates are preselected. Pending, expired or ambiguous rates require review. Review all choices. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
+    <p class="hint">Check every day, transfer, inclusion and PVT/SIC basis. Recognized supplier rates are preselected. Expired or ambiguous rates require attention. Review all choices. Unmatched items stay unpriced. Edit guests, route and markup in the draft.</p>
     ${plan.services.map((x,i)=>`<div class="blocktop fields">
       <small class="wide">Day ${x.day} · ${esc(dayRoute(plan,x.day))} · proposed route</small>
       ${field('Day','day'+i,x.day,'number','','','required')}

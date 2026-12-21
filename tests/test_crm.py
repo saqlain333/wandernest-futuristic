@@ -117,7 +117,7 @@ class Pricing(unittest.TestCase):
         j.fx={'THB':'2.52'}
         res=calculate(j,[r.model_dump()],TODAY)
         self.assertEqual(res['subtotal'],'42.84')
-        self.assertFalse(res['ready'])
+        self.assertTrue(res['ready'])
         r.approved=True
         r.start='2026-01-01'
         r.end='2026-05-01'
@@ -126,6 +126,24 @@ class Pricing(unittest.TestCase):
         self.assertEqual(calculate(j,[r.model_dump()],TODAY)['subtotal'],'85.68')
         j.lines[0].day=2
         self.assertFalse(calculate(j,[r.model_dump()],TODAY)['ready'])
+
+    def test_undated_rates_can_quote_without_approval(self):
+        rate=Rate(region=BALI,name='Ticket',currency='INR',rate='25')
+        job=trip(Line(rateId=rate.id))
+        state=dict(jobs=[],rates=[rate.model_dump()])
+        self.assertTrue(calculate(job,state['rates'],TODAY)['ready'])
+        save_case(state,dict(job=job.model_dump(),status='Approved',confirmed=True),NOW)
+        self.assertEqual(state['jobs'][0]['result']['selling'],'55.00')
+        self.assertFalse(state['rates'][0]['approved'])
+        self.assertEqual(state['rates'][0]['end'],'')
+        rate.note='Conflicting duplicate. Verify price individually.'
+        self.assertFalse(calculate(job,[rate.model_dump()],TODAY)['ready'])
+        rate.note=''
+        rate.end='2026-04-30'
+        self.assertFalse(calculate(job,[rate.model_dump()],TODAY)['ready'])
+        rate.end=''
+        rate.rate=''
+        self.assertFalse(calculate(job,[rate.model_dump()],TODAY)['ready'])
 
     def test_hotel_validity_room_nights_and_last_service(self):
         r=Rate(name='Stay',region=BALI,category='Hotel',basis='Room/night',currency='INR',
