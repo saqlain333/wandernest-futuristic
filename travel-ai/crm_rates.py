@@ -218,7 +218,7 @@ def phuket_rates(rows, supplier):
     result, skipped = [], []
     # Section-specific columns; the same Sedan / SUV / Van policy throughout.
     road = set(range(14,64)) | set(range(67,81)) | {87,89,90,91,92,93,94,138,226,228,229,230,361,368,369}
-    vehicle_cd = {106,109,111,119,123,170,183,185,186,190,192,205,206,253,257,260,268,269,270,281,282,316,332,341,350,358}
+    vehicle_cd = {106,109,111,119,123,170,183,185,186,190,192,205,206,253,257,260,268,269,270,281,282,316,332,341,350,358,380,381}
     vehicle_ce = {221,222,249,303,310,361,368,369}
     vehicle_de = {211,212,213,214,240,241,242,299,326}
     person_ce = {217,219,220,*range(233,240),*range(244,249),302,309,371}
@@ -236,8 +236,8 @@ def phuket_rates(rows, supplier):
                 330:'Andamanda Water Park',341:'Phuket Paradise',358:'Elephant sanctuary'}
     for n,row in sorted(rows.items()):
         a,b,c,d,e,f = row[:6]
-        if not a or n<14 or n>379: continue
-        city = 'Krabi' if 67<=n<=139 or n in (227,228,229,230) else 'Koh Samui' if n>=368 else 'Phuket'
+        if not a or n<14 or n>381: continue
+        city = 'Krabi' if 67<=n<=139 or n in (227,228,229,230,380) else 'Koh Samui' if 368<=n<=379 else 'Phuket'
         source = f'CT-YK · {n}'
         name = (prefixes.get(n,'')+' '+a).strip()
         name = name.replace('Patong Beach','Patong Hotel').replace('Karon , Kata Beach','Karon / Kata Hotel')
@@ -263,6 +263,8 @@ def phuket_rates(rows, supplier):
             kind = 'Airport' if 'airport' in a.lower() or n in (67,69,78) else 'Inter-hotel' if n in (45,46,47,50,54,77,80,91,93) else 'Disposal' if n in (39,40,41,42,43,89,109,211,212,213,214) else 'Transfer'
             if n==45:name='Patong Hotel to Krabi Hotel'
             if n==67:name='Krabi Airport to Ao Nang Hotel'
+            if n==380:kind='Transfer'
+            if n==381:kind='Transfer'
             add(name,kind,'Vehicle',fleet=fleet,note=' · '.join(x for x in (b,f, a if n==45 else '') if x))
         elif n in person_cd or n in person_ce or n in (225,227):
             unit,child=(b,c) if n in (225,227) else (c,e if n in person_ce else d)

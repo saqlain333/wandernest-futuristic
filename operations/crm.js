@@ -254,8 +254,8 @@ const templates=[
    [3,'city','Bangkok city tour · Private vehicle'],[3,'temples','Golden & Marble Temple tickets'],
    [3,'cruiseCar','Dinner cruise · Return transfer'],[3,'cruise','Bangkok dinner cruise'],
    [4,'safariCar','Safari World · Return transfer'],[4,'safari','Safari World, Marine Park & lunch'],[5,'depart','Bangkok hotel → DMK airport · Departure']],
-  [[1,'hkt','Phuket airport → Patong hotel · Arrival'],[2,'phi','Phi Phi speedboat tour · Shared with lunch'],
-   [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail with lunch'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
+  [[1,'hkt','Phuket airport → Patong hotel · Arrival'],[2,'phi','Phi Phi speedboat tour · Shared with lunch · NPF optional'],
+   [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail with lunch · NPF optional'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
 ];
 const blankLine=(day=1)=>({day,qty:1,nights:1,category:'Activity',basis:'Person',name:'',rate:'',child:'',infant:'',currency:currency(draft.region),capacity:0,vehicle:'',label:'',city:'',supplier:'',rateId:'',separate:false,occupancy:''});
 let indexedRates,rateIndex;
@@ -270,7 +270,7 @@ function getRate(id){
 function fromRate(r,day,label=''){
   const {name,child,infant,basis,category,supplier,currency,rate,city}=r;
   if(!label)label=name.replace(/\s*=\s*[\d,]+(\s*\/pax)?/ig,'').replace(/\s*\d{2,}\s*,\s*\d{2,}/g,'').slice(0,220);
-  return {...blankLine(day),basis,category,supplier,currency,rate,city,child,infant,name,rateId:r.id,label};
+  return {...blankLine(day),basis,category,supplier,currency,rate,city,child,infant,name,rateId:r.id,label:label.slice(0,220)};
 }
 function start(n,useTemplate=true,render=true){
   draft={id:uid(),reference:'',agent:'',contact:'',channel:'B2B',notes:'',follow:'',arrival:'',nights:initialNights[n],adults:2,children:0,infants:0,ages:'',
@@ -1090,9 +1090,194 @@ function thaiService(plan,x,values={}){
   // sightseeing transport is excluded; an explicit separate ride is deduped later.
   return (privateRide||/\b(?:with transfer|including transfer|with pickup|including pickup)\b/.test(n)||values.tourMode==='Private (PVT)')&&!ticketOnly&&values.tourMode!=='Not required'?[activity,rideRow]:[activity];
 }
+// Voucher wording → explicit catalogue slots. A component without a verified
+// tariff stays visible, instead of quietly disappearing from the quotation.
+function phuketServices(plan,x){
+  if(x.hktKey||x.hktUnmatched)return null;
+  const n=cleanService(x.name),route=dayRoute(plan,x.day).toLowerCase(),city=route.split(' → ').at(-1);
+  if(!/phuket|krabi|khao lak|koh samui/.test(route))return null;
+  if(/bangkok airport|dmk airport|bkk airport|pattaya hotel|chiang mai airport|chiang rai airport/.test(n)&&!/phuket airport|krabi airport|\bhkt\b|\bkbv\b/.test(n))return null;
+  const pvt=/\b(?:pvt|private)\b/.test(n),sic=/\b(?:sic|shared)\b/.test(n);
+  const onlyRide=/\b(?:only transfer|transfer only|only transport|transport only|only vehicle|vehicle only)\b/.test(n)||/\b(?:private|pvt) (?:return )?(?:pickup|pick up|transfer|transport)\b/.test(n)&&!/with lunch|with dinner|ticket|tour|show|visit/.test(n);
+  const noRide=/\b(?:no transfer|no transfers|no vehicle|no transport|only tickets|ticket only|own transport)\b/.test(n);
+  const excluded=/\b(?:npf|nff|national park(?: fees?)?|park fees?)\s+(?:not included|excluded|by own)\b|\b(?:without|exclude)\s+(?:npf|nff|national park)\b/.test(n);
+  const included=!excluded&&/\b(?:npf|nff|national park(?: fees?)?|park fees?)\s+(?:included|inclusive)\b|\b(?:with|including)\s+(?:npf|nff|national park)\b/.test(n);
+  const feeText=excluded?' · NPF excluded':included?' · NPF included':' · NPF optional';
+  const list=[];
+  const add=(key,label,category='Activity',basis='Person')=>list.push({...x,hktKey:key,name:label,category,basis});
+  const ride=(key,label,category='Transfer')=>add(key,label,category,'Vehicle');
+  const missing=(label,category='Activity',basis='Person')=>list.push({...x,hktUnmatched:true,name:label,category,basis});
+  const kata=/\b(?:kata|karon)\b/.test(n)&&!/karon viewpoint|kata beach sightseeing/.test(n);
+  const special=/tub ?kak|klong muang|panwa|naiyang|nai yang|natai|kamala|rawai|mai khao/.test(n);
+  const krabi=city==='krabi',phuket=city==='phuket';
+  const airport=/\b(?:airport|hkt|kbv)\b/.test(n)&&/arrival|departure|drop|pickup|pick up|transfer|hotel|resort/.test(n);
+  const isHkt=/phuket airport|\bhkt\b|airport phuket/.test(n),isKbv=/krabi airport|\bkbv\b|airport krabi/.test(n);
+  const departure=/checkout|check out|drop|departure/.test(n);
+  const serviceCity=departure?route.split(' → ')[0]:city;
+  const tiger=/\b(?:tiger kingdom|tiger park|tiger medium|tiger big|tiger smallest)\b/.test(n);
+  const tigerTicket=()=>{
+    const tier=/smallest/.test(n)?277:/medium/.test(n)?273:/\bbig\b/.test(n)?274:/\bsmall\b/.test(n)?272:0;
+    if(tier)add('hkt-'+tier,(/tiger park/.test(n)?'Tiger Park':'Tiger Kingdom')+' · '+({277:'Smallest',273:'Medium',274:'Big',272:'Small'}[tier])+' tiger ticket');
+    else missing('Tiger ticket · select tiger tier');
+  };
+  if(airport&&(isHkt||isKbv)&&!sic){
+    const hktKrabi=isHkt&&(/krabi hotel|ao nang/.test(n)||(!/phuket hotel|patong|kata|karon/.test(n)&&krabi));
+    const khao=isHkt&&/khao lak|khaolak/.test(n);
+    let key=isKbv?(serviceCity==='krabi'&&!/khao lak|khaolak/.test(n)?'kbv':''):khao?'hkt-22':hktKrabi?(departure?'hkt-69':'hkt-18'):kata?'hkt-17':'hkt';
+    if(special&&!/mai khao/.test(n))key='';
+    if(isHkt&&/phuket hotel/.test(n)&&serviceCity==='krabi'&&!hktKrabi&&!khao)return [{...x,hktUnmatched:true,category:'Airport',basis:'Vehicle',name:'Confirm airport destination · '+x.name}];
+    const extra=/\+|\benroute\b|\ben route\b/i.test(x.name)||/disposal|city tour|samet nangshe|james bond|tiger kingdom|tiger park|mai khao beach/.test(n);
+    const cityEnroute=/city tour/.test(n)&&!departure&&!hktKrabi&&!kata&&(!special||/mai khao/.test(n))&&!/samet nangshe|james bond|hot spring|tiger/.test(n);
+    const tigerEnroute=tiger&&!/tiger park/.test(n)&&!departure&&!hktKrabi&&!kata&&!special&&!/city tour|samet nangshe|james bond|hot spring/.test(n)&&!/(?:rock|dolphin)/.test(n);
+    if(/\bfortuner\b/.test(n))key=({hkt:'hkt-16','hkt-18':'hkt-19'}[key]||key);
+    if(cityEnroute)ride('hkt-21','Phuket airport to Patong · enroute city tour (4 hours)','Airport');
+    else if(tigerEnroute){ride('hkt-20','Phuket airport to Patong · enroute Tiger Kingdom','Airport');tigerTicket();}
+    else{
+      if(key)ride(key,departure?'Private airport departure · '+(key==='kbv'?'Ao Nang':hktKrabi?'Krabi':khao?'Khao Lak':kata?'Kata/Karon':'Patong'):'Private airport arrival · '+(key==='kbv'?'Ao Nang':hktKrabi?'Krabi':khao?'Khao Lak':kata?'Kata/Karon':'Patong'),'Airport');
+      else missing(x.name,'Airport','Vehicle');
+      if(extra){
+        const hours=n.match(/(?:disposal for|disposal) 0?(6|8|10|12) hours?/);
+        if(hours&&!/tiger|city tour|james bond|samet nangshe/.test(n)&&!hktKrabi&&!khao&&!special){
+          ride('hkt-'+({6:211,8:212,10:213,12:214}[hours[1]]),'Separate private Phuket disposal · '+hours[1]+' hours','Disposal');
+        }else if(tiger&&!/city tour|samet nangshe|james bond|hot spring|dolphin|rock/.test(n)&&!special&&!hktKrabi&&!khao){
+          ride(/tiger park/.test(n)?'hkt-282':'hkt-281','Enroute private tiger attraction transfer');
+          tigerTicket();
+        }else{
+          missing('Additional enroute sightseeing or disposal · '+x.name,'Transfer','Vehicle');
+          if(tiger)tigerTicket();
+        }
+      }
+    }
+    return list;
+  }
+  if((/enroute|en route/.test(n)||/phuket city tour/.test(n)&&/tiger|dolphin|rock/.test(n))&&sic)return [{...x,hktUnmatched:true,name:x.name+' · PVT only; confirm',category:'Transfer',basis:'Vehicle'}];
+  const cross=/phuket|patong/.test(n)&&/krabi|ao nang/.test(n)&&/checkout|check out|intercity|inter hotel|hotel transfer|transfer/.test(n)&&/phuket/.test(route)&&/krabi/.test(route);
+  const khaoCross=/khao lak|khaolak/.test(n)&&/checkout|check out|intercity|inter hotel|transfer/.test(n);
+  if((cross||khaoCross)&&!airport&&!sic){
+    const enroute=/enroute|en route|\+/.test(x.name.toLowerCase());
+    if(special||kata)return [ {...x,hktUnmatched:true,category:'Inter-hotel',basis:'Vehicle'} ];
+    if(khaoCross){const key=/krabi/.test(route)?'hkt-93':/phuket/.test(route)?'hkt-50':'';
+      if(key)ride(key,'Private hotel transfer · '+route+' (confirm direction/zone)','Inter-hotel');else missing(x.name,'Inter-hotel','Vehicle');
+    }else if(enroute&&/hot spring/.test(n)&&route.startsWith('krabi')&&!/emerald|emerlad|emerol/.test(n)){
+      ride('hkt-77','Ao Nang to Phuket · enroute hot spring','Inter-hotel');
+      if(/lunch/.test(n))add('hkt-110','Krabi lunch');
+      if(included)add('hkt-npf-107','National park fees · Hot Spring & Emerald Pool');
+      
+      return list;
+    }else{
+      ride(/fortuner/.test(n)?'hkt-47':'cross','Private hotel transfer · '+route+' (Patong / Ao Nang)','Inter-hotel');
+      if(enroute&&/hot spring/.test(n)&&/emerald|emerlad|emerol/.test(n)){
+        ride('hkt-380','Enroute Hot Spring & Emerald Pool · private vehicle');
+        if(!/without lunch|no lunch/.test(n))add('hkt-110','Krabi lunch');
+        if(included)add('hkt-npf-107','National park fees · Hot Spring & Emerald Pool');
+        return list;
+      }
+      if(enroute&&/city tour/.test(n)&&!/big buddha|hot spring/.test(n)){
+        const extraStops=/dolphin|rock swing|rock beach/.test(n);
+        ride(extraStops?'hkt-43':tiger?'hkt-41':'hkt-52','Enroute private city tour vehicle');
+        if(tiger)tigerTicket();
+        if(/dolphin/.test(n))add('hkt-'+(/\bvvip\b/.test(n)?315:/\bvip\b/.test(n)?314:/deluxe/.test(n)?313:312),'Dolphin Show ticket');
+        if(/rock swing|rock beach/.test(n))add('hkt-302','Rock Beach Swing ticket');
+        return list;
+      }
+      if(enroute&&tiger&&!/city tour|hot spring|dolphin|rock|james bond/.test(n)){
+        ride(/tiger park/.test(n)?'hkt-282':'hkt-281','Enroute private tiger attraction transfer');
+        tigerTicket();return list;
+      }
+    }
+    if(enroute)missing('Enroute sightseeing · '+x.name,'Transfer','Vehicle');
+    return list;
+  }
+  if(/ferry|by boat/.test(n)&&/checkout|check out|intercity|inter hotel|transfer/.test(n)&&/phuket/.test(route)&&/krabi/.test(route)&&sic){
+    add(route.startsWith('krabi')?'hkt-151':'hkt-144','Shared ferry connection · '+route,'Transfer');
+    if(pvt)missing('Private road portion · confirm supplement and ferry pickup/drop inclusions','Transfer','Vehicle');
+    return list;
+  }
+  if(/\b(?:4|04|four|7|07|seven) islands?\b|phi phi|hong island|james bond/.test(n)&&!/airport|city tour|enroute|en route|samet nangshe/.test(n)){
+    const four=/\b(?:4|04|four) islands?\b/.test(n),seven=/\b(?:7|07|seven) islands?\b/.test(n),phi=/phi phi/.test(n),hong=/hong island/.test(n),james=/james bond/.test(n);
+    if(onlyRide&&pvt&&!sic){
+      const key=krabi?(four?'hkt-74':seven?'hkt-75':'hkt-106'):phuket?(kata?'hkt-185':phi?'hkt-24':james?'hkt-25':''):'';
+      if(key&&!special)ride(key,'Private return pier transfer · '+(krabi?'Ao Nang':kata?'Kata/Karon':'Patong'));else missing(x.name,'Transfer','Vehicle');
+      return list;
+    }
+    if([four,seven,phi,hong,james].filter(Boolean).length!==1||/private boat|pvt boat|luxury boat|pvt long tail|private long tail|without lunch|no lunch|without dinner|no dinner/.test(n)||pvt&&!sic)return [{...x,hktUnmatched:true,category:'Activity',basis:'Person'}];
+    const speed=/speed ?boat/.test(n),long=/long ?tail/.test(n);
+    let key='',car='';
+    if(krabi&&four&&(speed||long)){key=speed?'hkt-100':'four';car='hkt-74';}
+    if(krabi&&seven&&(speed||long)){key=speed?'hkt-102':'hkt-101';car='hkt-75';}
+    if(krabi&&hong&&(speed||long)){key=speed?'hkt-104':'hkt-103';car='hkt-106';}
+    if(krabi&&phi&&speed&&!/bamboo|khai|catamaran/.test(n)){key='hkt-105';car='hkt-106';}
+    if(phuket&&phi&&speed&&!/catamaran|maiton|big boat|private/.test(n)){key=/bamboo/.test(n)?'hkt-173':/khai/.test(n)?'hkt-172':'phi';car=kata?'hkt-185':'hkt-24';}
+    if(phuket&&james&&!/catamaran|junk boat|private|without canoe|no canoe/.test(n)){key=speed?'hkt-162':long?'hkt-159':/big boat/.test(n)?'hkt-160':'';car=kata?'hkt-185':'hkt-25';}
+    if(!key){
+      missing(x.name);
+      if(pvt&&sic&&!noRide&&krabi&&seven&&!special)ride('hkt-75','Private return pier transfer · Ao Nang');
+      return list;
+    }
+    add(key,(four?'Four Islands':seven?'Seven Islands':phi?'Phi Phi Island':hong?'Hong Island':'James Bond Island')+' · '+(speed?'Speedboat':long?'Longtail':'Big boat')+(seven?' with dinner':hong?'':' with lunch')+(james?' & canoe':'')+' · SIC'+feeText);
+    if(pvt&&!noRide){
+      if(special||!car)missing('Private pier transfer · confirm hotel zone','Transfer','Vehicle');
+      else ride(car,'Private return pier transfer · '+(krabi?'Ao Nang':kata?'Kata/Karon':'Patong'));
+    }
+    return list;
+  }
+  if(krabi&&/hot spring/.test(n)&&/emerald|emerlad|emerol/.test(n)&&!/enroute|en route/.test(n)){
+    const cave=/tiger cave/.test(n),lunch=/lunch/.test(n);
+    if(sic&&cave&&lunch&&!pvt){add(/tub ?kak/.test(n)?'hkt-108':'hkt-107','Hot Spring + Emerald Pool + Tiger Cave with lunch · SIC'+feeText);return list;}
+    if(pvt&&!sic){
+      ride('hkt-380','Hot Spring & Emerald Pool · private vehicle','Transfer');
+      if(!/without lunch|no lunch/.test(n))add('hkt-110','Krabi lunch');
+      if(included)add('hkt-npf-107','National park fees · Hot Spring & Emerald Pool');
+      if(cave)missing('Tiger Cave additional stop · confirm inclusion');
+      return list;
+    }
+  }
+  if(phuket&&/melody/.test(n)&&/sunset/.test(n)&&sic&&!pvt){add('hkt-207','Melody sunset cruise · SIC (confirm dinner if required)');if(/dinner/.test(n))missing('Melody cruise dinner inclusion · confirm supplier');return list;}
+  if(phuket&&/rafting|rafing/.test(n)&&/waterfall/.test(n)&&/flying ?fox/.test(n)&&/elephant/.test(n)&&/atv.*30/.test(n)&&sic&&!pvt){add('hkt-194','Rafting 5km + elephant trekking + waterfall + flying fox + ATV 30 min · SIC');return list;}
+  if(!phuket)return null;
+  const cityTour=/phuket city tour|phuket old town|kata beach sightseeing/.test(n),rock=/rock (?:beach )?swing/.test(n),dolphin=/dolphin/.test(n);
+  if((cityTour||rock||dolphin||tiger)&&/elephant sanctuary|carnival magic|siam niramit|simon cabaret|fantasea|rafting|atv|zipline|aquarium|andamanda/.test(n))return [{...x,hktUnmatched:true,category:'Activity',basis:'Person'}];
+  if((cityTour||rock||dolphin||tiger)&&!airport&&!/safari world|bangkok|krabi|enroute|en route/.test(n)&&!sic){
+    if(!pvt&&!noRide&&!cityTour)return null;
+    if(!noRide){
+      if(special||kata)missing('Private sightseeing vehicle · confirm hotel zone','Disposal','Vehicle');
+      else if(cityTour){
+        const combo=tiger||rock||dolphin;
+        const key=combo?(tiger&&!rock&&!dolphin?'hkt-41':'hkt-43'):/big buddha|big budha/.test(n)?'hkt-40':/half day/.test(n)?'hkt-39':'hkt-43';
+        ride(key,combo?'Private Phuket sightseeing vehicle · '+(key==='hkt-41'?'6':'8')+' hours':'Private Phuket city tour vehicle · '+(key==='hkt-39'?'4':key==='hkt-40'?'5':'8')+' hours','Disposal');
+      }else if(tiger&&dolphin&&!rock&&!/tiger park/.test(n))ride('hkt-42','Private Dolphin + Tiger Kingdom vehicle · 5 hours','Disposal');
+      else if([tiger,rock,dolphin].filter(Boolean).length>1)ride('hkt-211','Private Phuket sightseeing vehicle · 6 hours','Disposal');
+      else ride(tiger?(/tiger park/.test(n)?'hkt-282':'hkt-281'):rock?'hkt-303':'hkt-316','Private sightseeing pickup and drop');
+    }
+    if(onlyRide)return list;
+    if(tiger)tigerTicket();
+    if(rock)add('hkt-302','Rock Beach Swing ticket');
+    if(dolphin)add('hkt-'+(/\bvvip\b/.test(n)?315:/\bvip\b/.test(n)?314:/deluxe/.test(n)?313:312),'Dolphin Show · '+(/\bvvip\b/.test(n)?'VVIP':/\bvip\b/.test(n)?'VIP':/deluxe/.test(n)?'Deluxe':'Regular')+' seat');
+    if(/\blunch\b|\bdinner\b/.test(n))add('hkt-225','Phuket meal');
+    return list;
+  }
+  if(/carnival magic|siam niramit|simon cabaret/.test(n)){
+    if(/andaman|fantasea|gold seat|premium seat|royal seat|\bvip\b/.test(n))return [{...x,hktUnmatched:true,category:'Activity',basis:'Person'}];
+    const dinner=/dinner/.test(n),carnival=/carnival magic/.test(n),siam=/siam niramit/.test(n);
+    if(!pvt&&!sic&&!noRide)return null;
+    if(carnival){add(dinner?(sic&&!noRide?'hkt-247':'hkt-246'):(sic&&!noRide?'hkt-245':'hkt-244'),'Carnival Magic · '+(dinner?'show & dinner':'show')+(sic&&!noRide?' · SIC transfer':''));
+      if(pvt&&!noRide)ride('hkt-381','Carnival Magic · private return transfer');}
+    else if(siam){add(dinner?(sic&&!noRide?'hkt-264':'hkt-263'):'hkt-262','Siam Niramit · Silver seat'+(dinner?' with dinner':'')+(sic&&dinner&&!noRide?' · SIC transfer':''));
+      if(!noRide){if(pvt)ride(kata?'hkt-269':special?'hkt-270':'hkt-268','Siam Niramit · private return transfer');else if(sic&&!dinner)add('hkt-267','Siam Niramit · SIC return transfer','Transfer');}}
+    else{add('hkt-217','Simon Cabaret · Regular seat');if(!noRide){if(pvt)ride(kata?'hkt-222':'hkt-221','Simon Cabaret · private return transfer');else if(sic)add(kata?'hkt-220':'hkt-219','Simon Cabaret · SIC return transfer','Transfer');}}
+    return list;
+  }
+  if(/elephant sanctuary/.test(n)&&pvt){
+    const key=/full day/.test(n)?'hkt-357':/half day/.test(n)?'hkt-356':/feed.*walk.*bath/.test(n)?'hkt-355':/feed.*walk/.test(n)?'hkt-354':/feed.*photo/.test(n)?'hkt-353':'';
+    if(key)add(key,'Elephant sanctuary · '+(db.rates.find(r=>r.slot===key)?.name||'requested package'));else missing('Elephant sanctuary ticket · specify package (feed / walk / bath / half day)');
+    if(!noRide)ride('hkt-358','Elephant sanctuary · private return transfer');
+    return list;
+  }
+  return null;
+}
 function pricingServices(plan,values){
   if(plan.region!=='Thailand')return plan.services;
-  const groups=plan.services.map(x=>thaiService(plan,x,values));
+  const groups=plan.services.map(x=>phuketServices(plan,x)||thaiService(plan,x,values));
   const explicit=new Set(groups.filter(g=>g.length===1&&g[0].thaiKey).map(g=>g[0].day+'|'+g[0].thaiKey));
   const generated=new Set();
   return groups.flatMap(g=>g.filter(x=>{
@@ -1107,7 +1292,7 @@ function phuketRate(plan,x){
   const n=cleanService(x.name),route=dayRoute(plan,x.day).toLowerCase();
   if(!/phuket|krabi/.test(route)||/surcharge|extra stop|via|enroute|en route|khao lak|khaolak|natai|tub kak|tubkak|klong muang|panwa|naiyang|ras(s)?ada|pier/.test(n))return '';
   const cat=serviceCategory(x.name);
-  if(cat==='Airport'&&!/sic|shared|tour|tiger|lunch|dinner/.test(n)){
+  if(cat==='Airport'&&!/sic|shared|tour|tiger|lunch|dinner|disposal|samet nangshe|james bond|mai khao/.test(n)&&!/\+/.test(x.name)){
     const phuket=/phuket airport|hkt airport|airport hkt/.test(n);
     const krabi=/krabi airport|kbv airport|airport kbv/.test(n);
     if(phuket&&/krabi|ao nang/.test(n.replace(/phuket airport|hkt airport|airport hkt/g,'')))return /krabi.*(?:to|drop).*airport|departure/.test(n)?'hkt-69':'hkt-18';
@@ -1135,12 +1320,21 @@ function addPhuketParkFees(lines,text){
   for(const line of [...lines]){
     const r=getRate(line.rateId);
     if(!r?.source?.startsWith('CT-YK')||!/park fee excluded/i.test(r.name))continue;
-    if(/(?:npf|national park|park fee) (?:excluded|not included)/i.test(text||line.label))continue;
+    if(/(?:npf|nff|national park(?: fees?)?|park fees?)\s+(?:excluded|not included|by own)/i.test(line.label)||
+       /\b(?:all|throughout)\s+(?:npf|nff|national park fees?)\s+(?:excluded|not included)\b/i.test(text||''))continue;
+    if(!/\b(?:npf|nff|national park(?: fees?)?|park fees?)\s+(?:included|inclusive)\b|\b(?:with|including)\s+(?:npf|nff|national park)\b/i.test(line.label)&&!/\b(?:all|throughout)\s+(?:npf|nff|national park fees?)\s+included\b/i.test(text||''))continue;
     const fee=db.rates.find(t=>t.supplier===r.supplier&&t.source===r.source&&t.slot.startsWith('hkt-npf-'));
     if(fee&&!lines.some(l=>l.day===line.day&&l.rateId===fee.id))lines.push(fromRate(fee,line.day,'National park fee · '+line.label.replace(/ ·.*$/,'')));
   }
 }
 function automaticRate(plan,x,arrival){
+  if(x.hktUnmatched)return null;
+  if(x.hktKey){
+    const candidates=db.rates.filter(r=>r.region==='Phuket & Krabi'&&r.source?.startsWith('CT-YK')&&r.slot===x.hktKey);
+    const date=offset(arrival,x.day-1);
+    const active=candidates.filter(r=>r.approved&&date&&r.start<=date&&r.end>=date);
+    return active.length===1?active[0]:active.length>1?null:candidates.length===1?candidates[0]:null;
+  }
   const region=plan.region,cat=serviceCategory(x.name),name=cleanService(x.name);
   if(cat==='Airport'&&/\b(?:pickup|pick up|arrival)\b/.test(name)&&/\b(?:drop|departure)\b/.test(name))return null;
   const regionRates=db.rates.filter(r=>country(r.region)===region);
@@ -1230,12 +1424,12 @@ function automaticLines(plan,values){
       if(rate.source?.startsWith('CT-YK')&&rate.basis==='Vehicle'){
         const request=x.name+' '+(values.text||'');
         if(/\b(?:suv|fortuner)\b/i.test(request)&&paxTotal(plan)<=4&&rate.fleet.some(v=>v.name==='SUV'))line.vehicle='SUV';
-        if(rate.slot==='hkt'||rate.slot==='kbv'||rate.slot==='cross')line.label+=' · '+(rate.slot==='hkt'?'Patong':rate.slot==='kbv'?'Ao Nang':'Patong / Ao Nang');
+        if(!x.hktKey&&(rate.slot==='hkt'||rate.slot==='kbv'||rate.slot==='cross'))line.label=(line.label+' · '+(rate.slot==='hkt'?'Patong':rate.slot==='kbv'?'Ao Nang':'Patong / Ao Nang')).slice(0,220);
       }
       if(line.category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name))line.separate=true;
       return line;}
     const category=x.category||serviceCategory(x.name)|| (x.slot==='move'?'Inter-hotel':x.slot==='full'?'Disposal':'Other');
-    return {...blankLine(x.day),name:x.name.replace(/^Suggested:\s*/i,''),category,
+    return {...blankLine(x.day),name:x.name.replace(/^Suggested:\s*/i,'').slice(0,300),category,
       basis:x.basis||(category==='Disposal'||category==='Airport'||category==='Inter-hotel'?'Vehicle':'Unit'),
       separate:category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name)};
   });
