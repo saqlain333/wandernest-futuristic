@@ -254,8 +254,8 @@ const templates=[
    [3,'city','Bangkok city tour · Private vehicle'],[3,'temples','Golden & Marble Temple tickets'],
    [3,'cruiseCar','Dinner cruise · Return transfer'],[3,'cruise','Bangkok dinner cruise'],
    [4,'safariCar','Safari World · Return transfer'],[4,'safari','Safari World, Marine Park & lunch'],[5,'depart','Bangkok hotel → DMK airport · Departure']],
-  [[1,'hkt','Phuket airport → Patong hotel · Arrival'],[2,'phi','Phi Phi speedboat tour · Shared with lunch and park fee'],
-   [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail, park fee excluded'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
+  [[1,'hkt','Phuket airport → Patong hotel · Arrival'],[2,'phi','Phi Phi speedboat tour · Shared with lunch'],
+   [4,'cross','Phuket hotel → Krabi hotel · Inter-hotel transfer'],[5,'four','Krabi four islands · Longtail with lunch'],[6,'kbv','Ao Nang hotel → Krabi airport · Departure']]
 ];
 const blankLine=(day=1)=>({day,qty:1,nights:1,category:'Activity',basis:'Person',name:'',rate:'',child:'',infant:'',currency:currency(draft.region),capacity:0,vehicle:'',label:'',city:'',supplier:'',rateId:'',separate:false,occupancy:''});
 let indexedRates,rateIndex;
@@ -282,8 +282,9 @@ function start(n,useTemplate=true,render=true){
       const r=rates.find(x=>x.approved&&x.end>=db.today)||rates[0];
       draft.lines.push(r?fromRate(r,day,label):{...blankLine(day),name:label,category:slot==='move'?'Inter-hotel':'Other',basis:'Unit'});
     }
-    draft.terms=['Accommodation and flights excluded. Day 5 at leisure.','Accommodation and flights excluded.','Accommodation, flights and Krabi national park fees excluded. Days 3 and 4 have no sightseeing.'][n];
+    draft.terms=['Accommodation and flights excluded. Day 5 at leisure.','Accommodation and flights excluded.','Accommodation and flights excluded. Days 3 and 4 have no sightseeing.'][n];
   }
+  if(n===2&&useTemplate)addPhuketParkFees(draft.lines,'');
   draft.region=country(draft.region);
   locked=false;dirty=useTemplate;if(render)editor();
 }
@@ -691,7 +692,7 @@ function editLine(item,idx=-1){
     ${basis==='Room/night'?field('Nights','nights',item.nights,'number')+field('Room type & occupancy','occupancy',item.occupancy,'text','','Deluxe · 2 adults') :''}
     ${basis==='Vehicle'?(rate?select('Vehicle','vehicle',item.vehicle||'Auto',['Auto',...modes]):field('Vehicle','vehicle',item.vehicle,'text','','Private car')) +
       (manualVehicle?field('Seats per vehicle','capacity',item.capacity||'','number','','Confirm seats'):'')+
-      `<p class="wide hint">All guests including infants count towards seats. In Thailand, Auto uses the Sedan / Innova / Van mix where all three rates exist. Check luggage space; increase minimum vehicles if needed.</p>`:''}
+      `<p class="wide hint">All guests including infants count towards seats. Bangkok/Pattaya Auto: Sedan 1–3, SUV 4, Van 5–10. Phuket/Krabi Auto: Sedan 1–2, Van 3–8; SUV on request. Check luggage space; increase minimum vehicles if needed.</p>`:''}
     ${unitPickup?field(thaiPickup?'Seats per pickup vehicle (optional override)':'Seats per pickup vehicle','capacity',item.capacity||'','number','wide',thaiPickup?'Auto: Sedan / Innova / Van combination':'Confirm supplier vehicle seats for larger groups'):''}
     ${thaiPickup?'<p class="wide hint">Auto uses the Thailand vehicle mix and the same pickup tariff per vehicle. Leave seats blank for automatic selection.</p>':''}
     ${draft.region==='Bali'&&item.category==='Inter-hotel'?`<div class="wide">${check('Separate transfer outside disposal','separate',item.separate)}<small>Within a same-day disposal, the hotel move is included automatically. Confirm route and hours.</small></div>`:''}
@@ -1101,6 +1102,44 @@ function pricingServices(plan,values){
     generated.add(k);return true;
   }));
 }
+// Match common CT-YK products only when the requested route and variant agree.
+function phuketRate(plan,x){
+  const n=cleanService(x.name),route=dayRoute(plan,x.day).toLowerCase();
+  if(!/phuket|krabi/.test(route)||/surcharge|extra stop|via|enroute|en route|khao lak|khaolak|natai|tub kak|tubkak|klong muang|panwa|naiyang|ras(s)?ada|pier/.test(n))return '';
+  const cat=serviceCategory(x.name);
+  if(cat==='Airport'&&!/sic|shared|tour|tiger|lunch|dinner/.test(n)){
+    const phuket=/phuket airport|hkt airport|airport hkt/.test(n);
+    const krabi=/krabi airport|kbv airport|airport kbv/.test(n);
+    if(phuket&&/krabi|ao nang/.test(n.replace(/phuket airport|hkt airport|airport hkt/g,'')))return /krabi.*(?:to|drop).*airport|departure/.test(n)?'hkt-69':'hkt-18';
+    if(phuket&&route.includes('phuket'))return /karon|kata/.test(n)?'hkt-17':'hkt';
+    if(krabi&&route.includes('krabi'))return 'kbv';
+  }
+  if(cat==='Inter-hotel'&&/phuket|patong/.test(n)&&/krabi/.test(n)&&route.includes('phuket')&&route.includes('krabi')&&!/sic|shared|tour|tiger|lunch|dinner|kata|karon/.test(n))return 'cross';
+  if(cat==='Disposal'&&route.includes('phuket')){
+    const hrs=n.match(/\b(6|8|10|12) (?:hours?|hrs?)\b/);
+    if(hrs)return 'hkt-'+({6:211,8:212,10:213,12:214}[hrs[1]]);
+  }
+  if(cat&&cat!=='Other')return '';
+  if(/\b(?:pvt|private)\b/.test(n)||/private boat|pvt boat|without lunch|no lunch|without dinner|no dinner|bamboo.*khai/.test(n))return '';
+  if(route.includes('krabi')&&!route.includes('phuket')){
+    if(/(?:4|four) (?:isl|islands?|island)/.test(n))return /speed ?boat/.test(n)?'hkt-100':/long ?tail/.test(n)?'four':'';
+    if(/(?:7|seven) (?:isl|islands?|island)/.test(n))return /speed ?boat/.test(n)?'hkt-102':/long ?tail/.test(n)?'hkt-101':'';
+    if(/hong island/.test(n))return /speed ?boat/.test(n)?'hkt-104':/long ?tail/.test(n)?'hkt-103':'';
+    if(/phi phi/.test(n)&&/speed ?boat/.test(n)&&!/bamboo|khai|catamaran/.test(n))return 'hkt-105';
+  }
+  if(route.includes('phuket')&&/phi phi/.test(n)&&/speed ?boat/.test(n)&&!/catamaran|maiton|big boat/.test(n))return /bamboo/.test(n)?'hkt-173':/khai/.test(n)?'hkt-172':'phi';
+  if(route.includes('phuket')&&/james bond/.test(n)&&/canoe/.test(n))return /speed ?boat/.test(n)?'hkt-162':/long ?tail/.test(n)?'hkt-159':/big boat/.test(n)?'hkt-160':'';
+  return '';
+}
+function addPhuketParkFees(lines,text){
+  for(const line of [...lines]){
+    const r=getRate(line.rateId);
+    if(!r?.source?.startsWith('CT-YK')||!/park fee excluded/i.test(r.name))continue;
+    if(/(?:npf|national park|park fee) (?:excluded|not included)/i.test(text||line.label))continue;
+    const fee=db.rates.find(t=>t.supplier===r.supplier&&t.source===r.source&&t.slot.startsWith('hkt-npf-'));
+    if(fee&&!lines.some(l=>l.day===line.day&&l.rateId===fee.id))lines.push(fromRate(fee,line.day,'National park fee · '+line.label.replace(/ ·.*$/,'')));
+  }
+}
 function automaticRate(plan,x,arrival){
   const region=plan.region,cat=serviceCategory(x.name),name=cleanService(x.name);
   if(cat==='Airport'&&/\b(?:pickup|pick up|arrival)\b/.test(name)&&/\b(?:drop|departure)\b/.test(name))return null;
@@ -1163,6 +1202,13 @@ function automaticRate(plan,x,arrival){
       if(meal||noMeal)candidates=regionRates.filter(r=>r.city==='Da Nang'&&r.source?.startsWith('6.SIC TOURS')&&normal(r.name)===(meal?'sic full day bana hills with buffet lunch l':'sic full day bana hills no meal'));
     }
   }
+  if(!candidates.length&&region==='Thailand'){
+    const key=phuketRate(plan,x);
+    if(key){
+      const dedicated=/\bfortuner\b/.test(name)?({hkt:'hkt-16','hkt-18':'hkt-19',cross:'hkt-47'}[key]):'';
+      candidates=regionRates.filter(r=>r.source?.startsWith('CT-YK')&&r.slot===(dedicated||key));
+    }
+  }
   const date=offset(arrival,x.day-1);
   const valid=candidates.filter(r=>r.approved&&date&&r.start<=date&&r.end>=date);
   if(valid.length===1)return valid[0];
@@ -1181,6 +1227,11 @@ function automaticLines(plan,values){
   const matched=pricingServices(plan,values).map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
   const lines=matched.map(({x,rate})=>{
     if(rate){const line=fromRate(rate,x.day,x.name.replace(/^Suggested:\s*/i,''));
+      if(rate.source?.startsWith('CT-YK')&&rate.basis==='Vehicle'){
+        const request=x.name+' '+(values.text||'');
+        if(/\b(?:suv|fortuner)\b/i.test(request)&&paxTotal(plan)<=4&&rate.fleet.some(v=>v.name==='SUV'))line.vehicle='SUV';
+        if(rate.slot==='hkt'||rate.slot==='kbv'||rate.slot==='cross')line.label+=' · '+(rate.slot==='hkt'?'Patong':rate.slot==='kbv'?'Ao Nang':'Patong / Ao Nang');
+      }
       if(line.category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name))line.separate=true;
       return line;}
     const category=x.category||serviceCategory(x.name)|| (x.slot==='move'?'Inter-hotel':x.slot==='full'?'Disposal':'Other');
@@ -1188,6 +1239,7 @@ function automaticLines(plan,values){
       basis:x.basis||(category==='Disposal'||category==='Airport'||category==='Inter-hotel'?'Vehicle':'Unit'),
       separate:category==='Inter-hotel'&&/\b(?:separate|standalone|only transfer)\b/i.test(x.name)};
   });
+  if(plan.region==='Thailand')addPhuketParkFees(lines,values.text);
   if(plan.region==='Vietnam'){
     const suppliers=[...new Set(matched.filter(m=>m.rate?.source?.startsWith('3.ROAD')&&m.rate.basis==='Vehicle').map(m=>m.rate.supplier))];
     for(const supplier of suppliers){

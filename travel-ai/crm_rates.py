@@ -36,7 +36,7 @@ def read_workbook(raw):
         result = {}
         for tab in tabs:
             name = tab.get('name','').strip().upper()
-            if name not in ('TRANSPORT','TOURIST ATTRACTION FEES-TICKETS','PHUKET KRABI SAMUI','PATTAYA BANGKOK','RATES','3.ROAD','5. SIGHTSEEING','6.SIC TOURS'):
+            if name not in ('TRANSPORT','TOURIST ATTRACTION FEES-TICKETS','PHUKET KRABI SAMUI','PATTAYA BANGKOK','RATES','3.ROAD','5. SIGHTSEEING','6.SIC TOURS','CT-YK'):
                 continue
             ref = next(v for k,v in tab.attrib.items() if k.endswith('}id'))
             path = refs[ref].removeprefix('/xl/')
@@ -80,6 +80,8 @@ def price(val):
 def parse_rates(raw, supplier):
     result, skipped = [], []
     tabs = read_workbook(raw)
+    if 'CT-YK' in tabs:
+        return phuket_rates(tabs['CT-YK'],supplier)
     if any(t in tabs for t in ('3.ROAD','5. SIGHTSEEING','6.SIC TOURS')):
         result,skipped=tsa_rates(tabs,supplier)
         if result and len(result)<=1200:return {'rates':result,'skipped':skipped}
@@ -208,6 +210,79 @@ def parse_rates(raw, supplier):
                 skipped.append(source+' · no unambiguous numeric rate')
     if not result or len(result)>1200:
         raise ValueError('Unsupported or empty sheet')
+    return {'rates':result,'skipped':skipped}
+
+ 
+def phuket_rates(rows, supplier):
+    """CT-YK: rates remain in the private catalogue, not in application code."""
+    result, skipped = [], []
+    # Section-specific columns; the same Sedan / SUV / Van policy throughout.
+    road = set(range(14,64)) | set(range(67,81)) | {87,89,90,91,92,93,94,138,226,228,229,230,361,368,369}
+    vehicle_cd = {106,109,111,119,123,170,183,185,186,190,192,205,206,253,257,260,268,269,270,281,282,316,332,341,350,358}
+    vehicle_ce = {221,222,249,303,310,361,368,369}
+    vehicle_de = {211,212,213,214,240,241,242,299,326}
+    person_ce = {217,219,220,*range(233,240),*range(244,249),302,309,371}
+    person_cd = {*range(99,106),107,108,110,112,114,117,118,121,122,*range(141,154),155,
+                 *range(159,170),*range(172,178),*range(180,183),187,188,189,191,194,195,196,197,
+                 *range(199,205),207,208,252,255,256,259,*range(262,268),*range(272,281),
+                 *range(312,316),318,319,320,323,324,325,330,337,338,*range(344,350),
+                 *range(352,358),372,373,374}
+    prefixes = {119:'Krabi kayak',123:'Krabi elephant sanctuary',138:'Krabi ATV',170:'James Bond / Phi Phi option',
+                190:'Coral Island',192:'Three Islands from Phuket',205:'Similan',206:'Similan',
+                244:'Carnival Magic',245:'Carnival Magic',246:'Carnival Magic',247:'Carnival Magic',248:'Carnival Magic',
+                252:'Dino Park',255:'Bangla Boxing',256:'Bangla Boxing',259:'Baan Teelanka',
+                262:'Siam Niramit',263:'Siam Niramit',264:'Siam Niramit',265:'Siam Niramit',266:'Siam Niramit',267:'Siam Niramit',
+                278:'Tiger Kingdom',279:'Tiger Kingdom',280:'Tiger Kingdom',310:'Bird Park',
+                330:'Andamanda Water Park',341:'Phuket Paradise',358:'Elephant sanctuary'}
+    for n,row in sorted(rows.items()):
+        a,b,c,d,e,f = row[:6]
+        if not a or n<14 or n>379: continue
+        city = 'Krabi' if 67<=n<=139 or n in (227,228,229,230) else 'Koh Samui' if n>=368 else 'Phuket'
+        source = f'CT-YK · {n}'
+        name = (prefixes.get(n,'')+' '+a).strip()
+        name = name.replace('Patong Beach','Patong Hotel').replace('Karon , Kata Beach','Karon / Kata Hotel')
+        name = name.replace('Citt Tour','City Tour').replace('Kimgdom','Kingdom')
+        slot = {15:'hkt',45:'cross',67:'kbv',99:'four',165:'phi'}.get(n,f'hkt-{n}')
+        def add(label, kind, basis, unit='', child='', fleet=None, code=slot, note=f):
+            result.append(dict(id=rate_id(supplier,HKT,source,code),supplier=supplier,region=HKT,city=city,
+                name=label[:300],category=kind,basis=basis,rate=unit,child=child,infant='',fleet=fleet or [],
+                currency='THB',start='',end='',approved=False,source=source,note=note[:500],slot=code,minimum=1))
+        def positive(v):
+            p=price(v)
+            return p if p and Decimal(p)>0 else ''
+        if n in road or n in vehicle_cd or n in vehicle_ce or n in vehicle_de:
+            first,second = (c,e) if n in vehicle_ce else (c,d) if n in vehicle_cd else (d,e)
+            first,second = positive(first),positive(second)
+            if n in (16,19,47,71) and first:
+                fleet=[dict(name='New Fortuner',capacity=4,rate=first)]
+            elif first and second:
+                fleet=[dict(name=label,capacity=cap,rate=unit) for label,cap,unit in
+                       [('Sedan',2,first),('SUV',4,second),('Van',8,second)]]
+            else:
+                skipped.append(source+' · incomplete vehicle tariff');continue
+            kind = 'Airport' if 'airport' in a.lower() or n in (67,69,78) else 'Inter-hotel' if n in (45,46,47,50,54,77,80,91,93) else 'Disposal' if n in (39,40,41,42,43,89,109,211,212,213,214) else 'Transfer'
+            if n==45:name='Patong Hotel to Krabi Hotel'
+            if n==67:name='Krabi Airport to Ao Nang Hotel'
+            add(name,kind,'Vehicle',fleet=fleet,note=' · '.join(x for x in (b,f, a if n==45 else '') if x))
+        elif n in person_cd or n in person_ce or n in (225,227):
+            unit,child=(b,c) if n in (225,227) else (c,e if n in person_ce else d)
+            unit,child=positive(unit),positive(child)
+            if not unit:
+                skipped.append(source+' · missing adult price');continue
+            # Do not assume an implausible higher child tariff.
+            if n in range(233,240) and child and Decimal(child)>Decimal(unit):child=''
+            kind='Meal' if n in (110,225,227) else 'Transfer' if n in {*range(141,154),155,219,220,267,371,372,373,374} else 'Activity'
+            fee=re.search(r'(?:National Park|NP)\s*(\d+)\s*/\s*(\d+)',f,re.I)
+            if fee:
+                add(name+' · park fee excluded',kind,'Person',unit,child)
+                add(name+' · National park fee','Activity','Person',fee[1],fee[2],code=f'hkt-npf-{n}',note='Separate national park fee from supplier sheet.')
+            else:
+                add(name,kind,'Person',unit,child)
+        elif n in (304,305,306,307) and positive(c):
+            add('Rock Swing '+name,'Other','Unit',positive(c))
+        elif any(positive(x) for x in (c,d,e)) and n not in range(125,133):
+            skipped.append(source+' · check product or pricing basis')
+    if not result:raise ValueError('No usable CT-YK rates found')
     return {'rates':result,'skipped':skipped}
 
 

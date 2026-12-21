@@ -5,7 +5,7 @@ from decimal import Decimal as D, ROUND_HALF_UP, InvalidOperation
 from typing import Literal
 from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from crm_rates import BALI, BKK, THAI_REGIONS, REGIONS, KINDS, BASES, CURRENCY
+from crm_rates import BALI, BKK, HKT, THAI_REGIONS, REGIONS, KINDS, BASES, CURRENCY
 
 
 def uid():
@@ -157,24 +157,26 @@ def fx_rate(job,cur):
 # 3-seat sedan, 4-seat Innova/SUV, or a further van for the remainder.
 THAI_VEHICLE_LABELS = {3: 'Sedan', 4: 'Innova / SUV', 10: 'Commuter Van'}
 
-def thai_mix(pax, minimum, rates_by_capacity):
-    vans, extra = divmod(pax, 10)
-    counts = {10: vans, 4: 0, 3: 0}
+def thai_mix(pax, minimum, rates_by_capacity, phuket=False):
+    van, sedan = (8, 2) if phuket else (10, 3)
+    labels = {8:'Van', 4:'SUV', 2:'Sedan'} if phuket else THAI_VEHICLE_LABELS
+    vans, extra = divmod(pax, van)
+    counts = {van: vans, 4: 0, sedan: 0}
     if extra:
-        counts[3 if extra <= 3 else 4 if extra == 4 else 10] += 1
+        counts[sedan if extra <= sedan else 4 if extra == 4 and not phuket else van] += 1
     # Quantity is the user's minimum number of vehicles, not a number of trips.
-    counts[3] += max(0, minimum - sum(counts.values()))
+    counts[sedan] += max(0, minimum - sum(counts.values()))
     used = [(cap, count) for cap, count in counts.items() if count]
     value = sum(amount(rates_by_capacity[cap]) * count for cap, count in used)
-    detail = ' + '.join(f'{count} × {THAI_VEHICLE_LABELS[cap]} ({rates_by_capacity[cap]} each)'
+    detail = ' + '.join(f'{count} × {labels[cap]} ({rates_by_capacity[cap]} each)'
                         for cap, count in used)
     return value, detail
 
 
-def standard_thai_fleet(fleet):
+def standard_thai_fleet(fleet, phuket=False):
     # Other supplier fleets (coaches, different capacities, missing rates)
     # continue to use their own actual vehicle data and manual overrides.
-    by_capacity = {cap: [v.rate for v in fleet if v.capacity == cap] for cap in THAI_VEHICLE_LABELS}
+    by_capacity = {cap: [v.rate for v in fleet if v.capacity == cap] for cap in ((2,4,8) if phuket else THAI_VEHICLE_LABELS)}
     if all(len(options) == 1 for options in by_capacity.values()):
         return {cap: options[0] for cap, options in by_capacity.items()}
     return None
@@ -315,9 +317,10 @@ def calculate(job, catalogue, today=None):
                 value=D(0)
             elif s.basis=='Vehicle':
                 fleet=s.fleet if isinstance(s,Rate) else []
-                thai_rates = standard_thai_fleet(fleet) if job.region in THAI_REGIONS and not line.vehicle else None
+                phuket = isinstance(s,Rate) and s.region==HKT and s.source.startswith('CT-YK')
+                thai_rates = standard_thai_fleet(fleet, phuket) if job.region in THAI_REGIONS and not line.vehicle else None
                 if thai_rates:
-                    value, detail = thai_mix(pax, line.qty, thai_rates)
+                    value, detail = thai_mix(pax, line.qty, thai_rates, phuket)
                 elif fleet:
                     known=sorted([x for x in fleet if x.capacity],key=lambda x:x.capacity)
                     auto=next((x for x in known if x.capacity>=pax),known[-1] if known else None)
