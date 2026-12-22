@@ -223,7 +223,8 @@ def change_status(state,body,now):
 
 
 def rate_fingerprint(rate):
-    return json.dumps({k:v for k,v in rate.items() if k not in ('id','start','end','approved')},sort_keys=True)
+    excluded=('id','approved') if rate.get('category')=='Hotel' else ('id','start','end','approved','bookingStart','bookingEnd','maxRooms','market')
+    return json.dumps({k:v for k,v in rate.items() if k not in excluded},sort_keys=True)
 
 
 def revise_rates(state,body,now):
@@ -235,6 +236,8 @@ def revise_rates(state,body,now):
             raise Problem('Select and verify supplier rates.')
         for identity in ids:
             r=by_id[identity]
+            if r['category']=='Hotel' and r.get('source','').startswith('Hotel contract · '):
+                raise Problem('Hotel contract dates are fixed. Import a revised contract instead.')
             if r['currency']!=body['currency']:
                 raise Problem('Only approve one currency at a time.')
             checked=Rate.model_validate({**r,'start':body['start'],'end':body['end']})
@@ -257,7 +260,15 @@ def revise_rates(state,body,now):
         if (rate.basis=='Vehicle' and not rate.fleet) or (rate.basis!='Vehicle' and rate.rate==''):
             raise Problem('Enter the supplier price.')
         rate.approved=False
-        rate.start=rate.end=''
+        if rate.category=='Hotel':
+            if not rate.start or not rate.end or rate.start>rate.end:
+                raise Problem('Hotel rates require confirmed stay dates.')
+            if rate.source.startswith('Hotel contract · ') and (not rate.market or not rate.city
+                    or bool(rate.bookingStart)!=bool(rate.bookingEnd)
+                    or (rate.bookingEnd and rate.bookingStart>rate.bookingEnd)):
+                raise Problem('Hotel contract requires city, market and valid booking dates.')
+        else:
+            rate.start=rate.end=''
         fingerprint=rate_fingerprint(rate.model_dump())
         if body['action']=='importRates' and fingerprint in fingerprints:
             continue
@@ -267,7 +278,7 @@ def revise_rates(state,body,now):
             if body['action']=='importRates':
                 # An upload cannot overwrite a live tariff or reprice an approved quote.
                 rate.id=uid()
-            elif old['approved']:
+            elif old['approved'] or old['category']=='Hotel':
                 rate.id=uid()
             else:
                 rates.remove(old)

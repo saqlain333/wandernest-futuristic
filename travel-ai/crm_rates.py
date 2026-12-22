@@ -3,6 +3,7 @@ import io
 import re
 import zipfile
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from datetime import date
 from hashlib import sha256
 from xml.etree import ElementTree as ET
 
@@ -45,9 +46,9 @@ def read_workbook(raw):
             rows = {}
             for row in xml('xl/'+path).findall('{*}sheetData/{*}row'):
                 idx = int(row.get('r'))
-                values = ['']*14
+                values = ['']*18
                 for c in row.findall('{*}c'):
-                    m = re.fullmatch(r'([A-N])\d+', c.get('r',''))
+                    m = re.fullmatch(r'([A-R])\d+', c.get('r',''))
                     if not m or c.get('t') in ('e','b'):
                         continue
                     txt = c.findtext('{*}v') or ''
@@ -115,6 +116,22 @@ def parse_rates(raw, supplier):
                 if n==1:
                     continue
                 dest,city,name,kind,basis,cur,unit,ch,inf,capacity,note = row[:11]
+                if kind=='Hotel':
+                    # Dated hotel contracts use text ISO dates; never guess Excel serials or dates.
+                    start,end,ref,book_start,book_end,max_rooms,market=row[11:18]
+                    try:
+                        valid=(date.fromisoformat(start).isoformat()==start and
+                               date.fromisoformat(end).isoformat()==end and start<=end and
+                               bool(ref) and basis=='Room/night' and
+                               ((not book_start and not book_end) or
+                                (date.fromisoformat(book_start).isoformat()==book_start and
+                                 date.fromisoformat(book_end).isoformat()==book_end and book_start<=book_end)) and
+                               max_rooms.isdigit() and 1<=int(max_rooms)<=500 and bool(market))
+                    except ValueError:
+                        valid=False
+                    if not valid:
+                        skipped.append('Rates · '+str(n)+' · Hotel requires valid stay dates, source, room limit and market.')
+                        continue
                 if dest in REGIONS and kind in KINDS and basis in BASES and cur in CURRENCY:
                     if basis=='Vehicle' and capacity.isdigit() and 0<int(capacity)<=100:
                         vehicle(name,kind,[unit],[('Private',int(capacity))],note)
@@ -122,6 +139,12 @@ def parse_rates(raw, supplier):
                             result[-1]['currency']=cur
                     elif basis!='Vehicle':
                         add(name,kind,basis,unit,ch,infant=inf,cur=cur,note=note)
+                        if kind=='Hotel' and len(result)>before:
+                            item=result[-1]
+                            item.update(start=start,end=end,source='Hotel contract · '+ref[:180],
+                                        bookingStart=book_start,bookingEnd=book_end,
+                                        maxRooms=int(max_rooms),market=market[:100])
+                            item['id']=rate_id(supplier,dest,city,name,kind,basis,start,end,book_start,book_end,ref,unit)
             elif tab=='TRANSPORT':
                 if not b or not c or n<11 or n>20:
                     continue

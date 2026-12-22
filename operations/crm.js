@@ -548,6 +548,9 @@ function rateRows(picking=false){
   const rows=db.rates.filter(x=>
     (!region||region==='All destinations'||(picking?country(x.region)===regionCountry:x.region===region))&&
     (kind==='All services'||x.category===kind)&&
+    (!picking||!hotelStay||(x.category==='Hotel'&&x.city?.toLowerCase()===hotelStay.city.toLowerCase()&&
+      (!x.start||x.start<=offset(draft.arrival,cartDay-1))&&(!x.end||x.end>=offset(draft.arrival,cartDay-1))&&
+      (!x.bookingStart||x.bookingStart<=db.today)&&(!x.bookingEnd||x.bookingEnd>=db.today)))&&
     (approval==='All states'||tariffState(x)===approval)&&
     (!q||[x.name,x.supplier,x.city,x.source,x.region].join(' ').toLowerCase().includes(q)));
   const ids=rows.map(x=>x.id);
@@ -610,7 +613,7 @@ function importRates(){
     <label class="wide">Excel workbook<input type="file" accept=".xlsx" id="workbook" required></label></div>
     <p class="hint blocktop">Supports Bali, Thailand and Vietnam/Cambodia TSA sheet layouts. Only unambiguous tariffs are imported. Imports numeric values and cached Excel results. Recalculate and save in Excel first. Review skipped rows manually.</p>
     <details class="blocktop"><summary>Custom Excel layout</summary><p class="hint">Use a sheet named Rates with a header row, then columns A–K in this order.</p>
-    <p class="hint">Destination, City, Service, Category, Basis, Currency, Price, Child, Infant, Vehicle capacity, Notes.</p>
+    <p class="hint">Destination, City, Service, Category, Basis, Currency, Price, Child, Infant, Vehicle capacity, Notes.</p><p class="hint">Hotel contracts also require columns L–R: Stay from, Stay through, Contract source, Booking from (optional), Booking through (optional), Maximum rooms, Market. Use YYYY-MM-DD text dates and split seasonal rates into separate rows.</p>
     <p class="hint">Destinations · ${db.regions.map(esc).join(' / ')}<br>Categories · ${kinds.join(' / ')}<br>Bases · ${bases.join(' / ')}</p></details>`,
     async f=>{
       const file=$('workbook').files[0];
@@ -619,18 +622,20 @@ function importRates(){
       preview=data.rates;
       const diff=r=>{const old=getRate(r.id);return old?ratePrice(old):'New service'};
       show('Compare supplier prices',banner('Review the import. Unchanged entries are skipped. New rates are available for costing immediately. Conflicting matches must be resolved; existing quotations are unchanged.','ok')+
-        `<div class="scroll pick">${makeTable(['Service','Current','Incoming'],preview.map(r=>`<tr><td>${esc(r.name)}<small>${esc(r.source)}</small></td><td>${diff(r)}</td><td>${ratePrice(r)}</td></tr>`).join(''))}</div>
+        `<div class="scroll pick">${makeTable(['Service','Current','Incoming'],preview.map(r=>`<tr><td>${esc(r.name)}<small>${esc(r.source)}</small>${r.start?`<small>${dateStr(r.start)} – ${dateStr(r.end)}</small>`:''}</td><td>${diff(r)}</td><td>${ratePrice(r)}</td></tr>`).join(''))}</div>
         ${data.skipped.length?`<details class="blocktop"><summary>${data.skipped.length} rows for manual review</summary>${data.skipped.map(s=>`<small>${esc(s)}</small>`).join('')}</details>`:''}`,
         async()=>{const old=db.rates.length;await write({action:'importRates',rates:preview});ratesPage();notify((db.rates.length-old)+' rates imported.')},'Import rates',true);
     },'Preview changes');
 }
 
 
-let replaceIndex=-1;
-function picker(day,index=-1){
+let replaceIndex=-1,hotelStay=null;
+function picker(day,index=-1,stay=null){
+  hotelStay=stay;
   replaceIndex=index;
   cartDay=day;
   show('Add to day '+day,`<div class="pair"><strong>${esc(dayRoute(draft,day)||country(draft.region))}</strong>${btn('Enter manually','manual',day,'','plus')}</div><div class="ratebox">${rateGrid(true)}</div>`,null,'',true);
+  if(stay)$('kind').value='Hotel';
   bindGrid(true);
 }
 function priceFields(item){
@@ -653,13 +658,14 @@ function editRate(r){
   show('Supplier rate',`${r.approved?banner('Saving will create a new rate version. Existing approved quotations remain unchanged.','ok'):''}
     <div class="fields">${select('Destination','region',r.region,db.regions,'wide')+priceFields(r)}
     ${field('Min. paying pax','minimum',r.minimum,'number')}
+    ${r.category==='Hotel'?field('Stay from','start',r.start||'','date','','','required')+field('Stay through','end',r.end||'','date','','','required'):''}
     ${hasFleet?`<div class="wide fields three">${options}</div>`:''}
     ${field('Conditions (internal)','note',r.note,'textarea','wide')}
     <div class="wide hint">${esc(r.source)}</div></div>`,async f=>{
       readRate(f);await write({action:'editRate',rates:[r]});ratesPage();notify('Rate saved.');
     },'Save rate');
   function readRate(f){
-    for(const k of ['name','supplier','basis','currency','region','category','city','note','rate','child','infant','minimum'])if(k in f)r[k]=f[k];
+    for(const k of ['name','supplier','basis','currency','region','category','city','note','rate','child','infant','minimum','start','end'])if(k in f)r[k]=f[k];
     r.fleet=hasFleet&&f.basis==='Vehicle'?r.fleet.map((_,i)=>({name:f['v'+i],capacity:+f['c'+i],rate:f['p'+i]})):[];
   }
   $('modalForm').onchange=({target:t})=>{
@@ -672,6 +678,22 @@ function editRate(r){
 }
 function defaultBasis(c){
   return c==='Hotel'?'Room/night':['Airport','Transfer','Disposal','Inter-hotel'].includes(c)?'Vehicle':['Meal','Activity'].includes(c)?'Person':'Unit';
+}
+function splitHotelStay(item,rate,arrival,rates,today){
+  if(!rate||rate.category!=='Hotel'||!rate.start||!rate.end)return [item];
+  if(!arrival)throw Error('Select the arrival date for hotel pricing.');
+  const candidates=rates.filter(r=>r.category==='Hotel'&&r.name===rate.name&&r.supplier===rate.supplier&&r.city===rate.city&&r.currency===rate.currency&&
+    r.source===rate.source&&r.start&&r.end&&(!r.bookingStart||r.bookingStart<=today)&&(!r.bookingEnd||r.bookingEnd>=today));
+  const parts=[];
+  for(let i=0;i<item.nights;i++){
+    const day=item.day+i,d=offset(arrival,day-1);
+    const same=candidates.filter(r=>r.start<=d&&r.end>=d);
+    if(same.length!==1)throw Error('No unique hotel contract rate for '+dateStr(d)+'. Check season, stop sale or updated contract.');
+    const r=same[0],prev=parts[parts.length-1];
+    if(prev&&prev.rateId===r.id)prev.nights++;
+    else parts.push({...item,day,nights:1,rateId:r.id,rate:r.rate});
+  }
+  return parts;
 }
 function editLine(item,idx=-1){
   editIndex=idx;
@@ -699,7 +721,8 @@ function editLine(item,idx=-1){
     </div>`,f=>{
       readLine(f);
       if(item.day<1||item.day>draft.nights+1||!Number.isInteger(item.day)||!Number.isInteger(item.qty)||item.qty<1)throw Error('Check day and quantity.');
-      if(editIndex<0)draft.lines.push(item);else draft.lines[editIndex]=item;
+      const parts=splitHotelStay(item,rate,draft.arrival,db.rates,db.today);
+      if(editIndex<0)draft.lines.push(...parts);else draft.lines.splice(editIndex,1,...parts);
       if(item.category==='Flight')draft.terms=draft.terms.replace('Accommodation and flights excluded.','Accommodation excluded.').replace('Accommodation, flights and','Accommodation and').replace('Flights excluded.','').replace('Flights and Krabi','Krabi');
       if(item.category==='Hotel')draft.terms=draft.terms.replace('Accommodation excluded.','').replace('Accommodation and Krabi','Krabi').replace('Accommodation and flights excluded.','Flights excluded.').replace('Accommodation, flights and','Flights and');
       closeModal();linesChanged();
@@ -1888,7 +1911,10 @@ const commands={
   route:routeEditor,
   stay:i=>{
     const s=stays(draft)[i];
-    editLine({...blankLine(s.start),city:s.city,category:'Hotel',basis:'Room/night',nights:s.nights});
+    if(!draft.arrival)return notify('Select the arrival date first.');
+    if(db.rates.some(r=>r.category==='Hotel'&&r.city?.toLowerCase()===s.city.toLowerCase()))
+      picker(s.start,-1,s);
+    else editLine({...blankLine(s.start),city:s.city,category:'Hotel',basis:'Room/night',nights:s.nights});
   },
   flight:()=>{
     const s=stays(draft);
@@ -1920,7 +1946,11 @@ const commands={
   hotel:()=>editLine({...blankLine(),category:'Hotel',basis:'Room/night',nights:draft.nights}),
   service:day=>picker(+day),
   manual:day=>editLine(replaceIndex<0?blankLine(+day):{...blankLine(+day),name:draft.lines[replaceIndex].label||draft.lines[replaceIndex].name},replaceIndex),
-  pick:id=>editLine(fromRate(getRate(id),cartDay),replaceIndex),
+  pick:id=>{
+    const r=getRate(id),item=fromRate(r,cartDay);
+    if(hotelStay&&r.category==='Hotel')item.nights=hotelStay.nights;
+    editLine(item,replaceIndex);
+  },
   editLine:i=>editLine(structuredClone(draft.lines[i]),+i),
   remove:i=>{if(confirm('Remove this service from the trip?')){draft.lines.splice(+i,1);linesChanged()}}
 };

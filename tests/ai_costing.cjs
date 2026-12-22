@@ -151,3 +151,13 @@ assert.equal(missingAutomaticRates(v,vf).length,0);
 assert.equal(v.services.filter(x=>/SIC/.test(x.name)).length,3);
 console.log('Short route itinerary, automatic pricing, direction, and fallback checks passed');
 `,{assert,console,Date,Map,Set});
+vm.runInNewContext(source+`
+const rate={id:'a',category:'Hotel',name:'Demo · Deluxe BB',supplier:'Synthetic',city:'Phuket',currency:'THB',source:'Hotel contract · Demo',start:'2027-01-01',end:'2027-01-10',rate:'100'};
+const second={...rate,id:'b',start:'2027-01-11',end:'2027-03-31',rate:'120'};
+const item={day:1,nights:4,qty:2,rateId:'a'};
+const split=splitHotelStay(item,rate,'2027-01-09',[rate,second],'2026-12-22');
+assert.equal(JSON.stringify(split.map(x=>[x.day,x.nights,x.qty,x.rateId])),JSON.stringify([[1,2,2,'a'],[3,2,2,'b']]));
+assert.throws(()=>splitHotelStay(item,rate,'2027-01-09',[rate],'2026-12-22'),/No unique hotel contract rate/);
+assert.throws(()=>splitHotelStay(item,rate,'2027-01-09',[rate,{...second,start:'2027-01-10'}],'2026-12-22'),/No unique hotel contract rate/);
+console.log('Hotel season splitting, gap and overlap checks passed');
+`,{assert,console,Date,Map,Set});

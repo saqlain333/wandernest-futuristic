@@ -23,7 +23,7 @@ class Record(BaseModel):
             raise ValueError('Invalid amount')
         return v
 
-    @field_validator('arrival','follow','start','end','expires',check_fields=False)
+    @field_validator('arrival','follow','start','end','expires','bookingStart','bookingEnd',check_fields=False)
     @classmethod
     def date_text(cls,v):
         if v and (date.fromisoformat(v).isoformat()!=v or not 2000<=date.fromisoformat(v).year<=2199):
@@ -67,6 +67,10 @@ class Rate(Item):
     minimum: int = Field(default=1,ge=1,le=500)
     slot: str = ''
     note: str = ''
+    bookingStart: str = ''
+    bookingEnd: str = ''
+    maxRooms: int = Field(default=500,ge=1,le=500)
+    market: str = Field(default='',max_length=100)
 
 
 class Line(Item):
@@ -285,6 +289,19 @@ def calculate(job, catalogue, today=None):
                 issues.append('Match hotel city and nights to route or split the stay')
         if s.category=='Hotel' and not line.occupancy:
             issues.append('Specify room & occupancy')
+        if isinstance(s,Rate) and s.category=='Hotel' and s.source.startswith('Hotel contract · '):
+            if not (s.start and s.end and s.start<=s.end and start):
+                issues.append('Contract hotel requires valid stay dates')
+            if job.channel!='B2B':
+                issues.append('Private wholesale contract: B2B package only')
+            if s.bookingStart and today.isoformat()<s.bookingStart or s.bookingEnd and today.isoformat()>s.bookingEnd:
+                issues.append('Booking date outside hotel promotion window')
+            if s.bookingEnd and job.expires and job.expires>s.bookingEnd:
+                issues.append('Quotation validity exceeds hotel booking deadline')
+            if line.qty>s.maxRooms:
+                issues.append('Hotel contract room limit exceeded; request group rate')
+            if job.children or job.infants:
+                issues.append('Confirm child/infant rooming and supplements with supplier; use confirmed manual rate')
         if included:
             if line.day in bundled:
                 issues.append('Review multiple hotel moves')
@@ -312,6 +329,10 @@ def calculate(job, catalogue, today=None):
             issues.append('Use one disposal row per day')
         detail, value, converted = '', None, None
         try:
+            if isinstance(s,Rate) and s.category=='Hotel' and s.source.startswith('Hotel contract · ') and any(
+                    'validity' in i or 'stay dates' in i or 'Booking date' in i or
+                    'wholesale contract' in i or 'room limit' in i for i in issues):
+                raise ValueError()
             if included:
                 detail='Included with vehicle disposal'
                 value=D(0)
