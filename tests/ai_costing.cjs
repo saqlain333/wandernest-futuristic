@@ -106,3 +106,48 @@ assert.equal(vl.at(-1).qty,6);
 assert.equal(automaticRate(v,{day:1,name:'Da Nang airport pickup SIC'},'2027-03-01'),null);
 console.log('AI costing routes, matches, exceptions and day allocation passed');
 `,{assert,console,Date,Map,Set});
+vm.runInNewContext(source+`
+const fee=(id,city,category='Activity',basis='Person',name=id,extra={})=>({id,slot:id,category,basis,name,region:'Phuket & Krabi',city,source:'CT-YK · fixture',currency:'THB',rate:'100',child:'80',infant:'0',fleet:[],...extra});
+db={rates:[
+ fee('hkt','Phuket','Airport','Vehicle'),fee('kbv','Krabi','Airport','Vehicle'),fee('cross','Phuket','Inter-hotel','Vehicle'),
+ fee('phi','Phuket'),fee('hkt-100','Krabi'),fee('four','Krabi'),fee('hkt-41','Phuket','Disposal','Vehicle'),fee('hkt-273','Phuket'),
+ fee('hkt-380','Krabi','Transfer','Vehicle'),fee('hkt-110','Krabi','Meal')
+]};
+const counts={adults:4,children:0,infants:0};
+const f={region:'Thailand',arrival:'2027-01-10',text:'2 Krabi 3 Phuket',scope:'Land only · no hotel'};
+for(const text of ['2 Krabi 3 Phuket','2N Krabi + 3N Phuket','Krabi 2 nights Phuket 3 nights','2 nights in Krabi aur 3 nights in Phuket 4 pax']){
+ const p=landShort({...f,text},counts);
+ assert.equal(p.stops.map(s=>s.city+' '+s.nights).join(','),'Krabi 2,Phuket 3',text);
+ assert.equal(validatePlan(p),5);assert.equal(missingAutomaticRates(p,f).length,0);
+ draft={region:'Thailand'};
+ const lines=automaticLines(p,f);
+ assert.equal(lines.map(l=>l.rateId).join(','),'kbv,hkt-100,cross,phi,hkt-41,hkt-273,hkt',text);
+ assert.equal(lines.find(l=>l.rateId==='cross').day,3);
+ assert.equal(lines.at(-1).day,6);
+ assert.equal(preferShortPlan({...p,services:[p.services[0],p.services.at(-1)]},p,f),true);
+ assert.equal(preferShortPlan({...p,services:[...p.services,{day:2,name:'unknown optional attraction'}]},p,f),true);
+ assert.equal(preferShortPlan({...p,stops:[...p.stops].reverse()},p,f),true);
+ assert.equal(preferShortPlan(p,p,f),false);
+}
+const reverse=landShort({...f,text:'3 Phuket 2 Krabi'},counts);
+assert.equal(missingAutomaticRates(reverse,f).length,0);
+assert.equal(reverse.services.find(x=>/inter-hotel/.test(x.name)).day,4);
+assert.equal(landShort({...f,text:'2 Krabi 3 Phuket with private boat'},counts),null);
+assert.equal(landShort({...f,text:'2 Krabi 3 Phuket',scope:'Include hotels'},counts),null);
+assert.equal(landShort({...f,text:'2 Krabi 3 Phuket',tourMode:'Private (PVT)'},counts),null);
+assert.equal(landShort({...f,text:'4 Phuket'},counts).stops[0].nights,4);
+const vn=(id,city,category,basis,name,slot,source)=>fee(id,city,category,basis,name,{region:'Vietnam',slot,source,currency:'USD'});
+db.rates=[
+ vn('dan','Da Nang','Airport','Vehicle','Da Nang airport ↔ city hotel','tsa-airport','3.ROAD · 1'),
+ vn('han','Hanoi','Airport','Vehicle','Hanoi airport ↔ city hotel','tsa-airport','3.ROAD · 2'),
+ vn('bana','Da Nang','Activity','Person','SIC · Full day Bana Hills with buffet lunch (L)','','6.SIC TOURS · 1'),
+ vn('hoian','Da Nang','Activity','Person','SIC · Marble Mountains and Hoi An','','6.SIC TOURS · 2'),
+ vn('halong','Hanoi','Activity','Person','SIC · Ha Long Bay day cruise with lunch','','6.SIC TOURS · 3')
+];
+const vf={...f,region:'Vietnam',text:'3 Da Nang 2 Hanoi'};
+const v=landShort(vf,counts);
+assert.equal(v.services.filter(x=>x.day===4).length,2);
+assert.equal(missingAutomaticRates(v,vf).length,0);
+assert.equal(v.services.filter(x=>/SIC/.test(x.name)).length,3);
+console.log('Short route itinerary, automatic pricing, direction, and fallback checks passed');
+`,{assert,console,Date,Map,Set});

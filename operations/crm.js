@@ -997,6 +997,100 @@ function baliShort(f,counts){
   if(!services.length)return null;
   return {region:'Bali',stops,...counts,services,nights,suggested:true};
 }
+// A bare route means a complete suggested land package, not just transfers.
+// Explicit tours, hotels, modes or custom text still use the regular AI flow.
+function landShort(f,counts){
+  const bali=baliShort(f,counts);if(bali)return bali;
+  if(!counts||f.scope==='Include hotels'||[f.airportMode,f.hotelMode,f.tourMode].some(v=>v&&v!=='As requested'))return null;
+  const cities={Thailand:['Bangkok','Pattaya','Phuket','Krabi'],Vietnam:['Da Nang','Hanoi']};
+  const allowed=cities[f.region];if(!allowed)return null;
+  const patterns=allowed.map(c=>c==='Da Nang'?'da\\s*nang':c.toLowerCase()).join('|');
+  let text=(f.text||'').toLowerCase().replace(/\b\d+\s*(?:pax|adults?|adt|children|child|kids?|chd|infants?|inf|persons?|guests?)\b/g,' ')
+    .replace(/\b(?:thailand|vietnam|land only|without hotels?|no hotels?|please|costing|quote|package|chahiye|ka|ki|do)\b/g,' ');
+  const stops=[];
+  // Consume one stop at a time so the count after a city is never stolen from
+  // the following city in commands such as "2 Krabi 3 Phuket".
+  const route=new RegExp('^(?:('+patterns+')\\s*(\\d{1,3})\\s*(?:nights?|nts?|raat|n)?\\b|(\\d{1,3})\\s*(?:nights?|nts?|raat|n)?\\s*(?:in\\s+)?('+patterns+')\\b)','i');
+  const separators=/^(?:[\s,+&/→-]+|\b(?:and|aur|me|mein)\b)+/;
+  while((text=text.replace(separators,'').trim())){
+    const m=text.match(route);if(!m)return null;
+    const city=allowed.find(c=>c.toLowerCase().replace(/\s/g,'')===(m[1]||m[4]).replace(/\s/g,''));
+    stops.push({city,nights:Number(m[2]||m[3])});text=text.slice(m[0].length);
+  }
+  const nights=stops.reduce((sum,s)=>sum+s.nights,0);
+  if(!nights||nights>365||stops.length>12||stops.some(s=>!s.nights)||stops.some((s,i)=>i&&s.city===stops[i-1].city))return null;
+  const plan={region:f.region,stops,...counts,nights,services:[],suggested:true};
+  const add=(day,name)=>plan.services.push({day,name});
+  const airport=(day,city,drop=false)=>{
+    const hub=({Phuket:'Phuket',Krabi:'Krabi',Pattaya:'Bangkok',Bangkok:'Bangkok'})[city]||city;
+    add(day,drop?city+' hotel to '+hub+' airport departure PVT':hub+' airport to '+city+' hotel arrival PVT');
+  };
+  const south=c=>['Phuket','Krabi'].includes(c);
+  const tours={
+    Phuket:['Phi Phi Island tour by speedboat with lunch SIC (NPF optional)','Phuket City Tour + Tiger Kingdom (Medium Tiger) PVT','Carnival Magic with dinner PVT','James Bond Island tour speedboat SIC'],
+    Krabi:['Four Islands tour by speedboat with lunch SIC (NPF optional)','Hot Spring & Emerald Pool with lunch PVT (NPF optional)','Seven Islands longtail with dinner SIC (NPF optional)'],
+    Pattaya:['Coral Island SIC','Nong Nooch Garden with show and Indian lunch PVT','Alcazar Show normal PVT'],
+    Bangkok:['Safari World with Marine Park and lunch PVT','Dinner cruise PVT'],
+    'Da Nang':['Ba Na Hills cable car with buffet lunch SIC'],
+    Hanoi:['Ha Long Bay day cruise with lunch SIC','Ninh Binh full-day tour SIC']
+  };
+  // Choose known, full-day SIC products from the actual Vietnam catalogue.
+  // The name is the supplier's exact name, not a fabricated package or price.
+  function vietnamTour(city,day,patterns){
+    const date=offset(f.arrival,day-1);
+    const rows=db.rates.filter(r=>r.region==='Vietnam'&&r.city===city&&r.category==='Activity'&&r.source?.startsWith('6.SIC TOURS')&&(!date||(!r.start||r.start<=date)&&(!r.end||r.end>=date)));
+    return patterns.map(re=>rows.find(r=>re.test(r.name)&&!plan.services.some(x=>x.name===r.name))?.name).find(Boolean);
+  }
+  let day=1;
+  airport(1,stops[0].city);
+  for(const [i,stop] of stops.entries()){
+    if(i){
+      const last=stops[i-1].city;
+      if(f.region==='Vietnam'||south(last)!==south(stop.city)){
+        airport(day,last,true);airport(day,stop.city);
+        // Flights are arranged separately, not included in the land costs.
+      }else add(day,last+' hotel to '+stop.city+' hotel inter-hotel transfer PVT');
+    }
+    for(let j=1;j<stop.nights&&plan.services.length<95;j++){
+      let options=tours[stop.city].slice(j-1);
+      if(f.region==='Vietnam'){
+        const patterns=stop.city==='Da Nang'?(j===1?[/ba\s*na.*lunch/i,/ba\s*na/i]:[/marble.*hoi\s*an/i,/hoi\s*an/i]):(j===1?[/ha\s*long.*(?:day|lunch)/i,/ha\s*long/i]:[/ninh\s*binh/i,/hoa\s*lu/i,/city tour/i]);
+        const name=vietnamTour(stop.city,day+j,patterns);
+        options=name?[name]:options;
+      }
+      const unused=options.filter(name=>!plan.services.some(x=>x.name===name));
+      // Prefer a complete catalogue match; don't invent prices for absent rows.
+      const name=unused.find(name=>pricingServices({...plan,services:[{day:day+j,name}]},f).every(x=>automaticRate(plan,x,f.arrival)))||unused[0];
+      if(name)add(day+j,name);
+    }
+    day+=stop.nights;
+  }
+  airport(nights+1,stops.at(-1).city,true);
+  return plan;
+}
+function preferShortPlan(ai,local,values){
+  if(!local)return false;
+  if(!ai||!Array.isArray(ai.stops)||!Array.isArray(ai.services))return true;
+  const signature=p=>p.stops.map(s=>s.city.toLowerCase().replace(/\s/g,'')+':'+s.nights).join('|');
+  if(signature(ai)!==signature(local))return true;
+  const expected=pricingServices(local,values).filter(x=>['Airport','Inter-hotel'].includes(x.category||serviceCategory(x.name)));
+  const actual=pricingServices(ai,values);
+  if(actual.some(x=>['Hotel','Flight'].includes(x.category)||/^(?:suggested: )?(?:flight fare|domestic flight ticket|hotel accommodation)/i.test(x.name)))return true;
+  const count=(rows,day,category)=>rows.filter(x=>x.day===day&&(x.category||serviceCategory(x.name))===category).length;
+  if(expected.some(x=>count(actual,x.day,x.category||serviceCategory(x.name))!==count(expected,x.day,x.category||serviceCategory(x.name))))return true;
+  if(ai.referenceInfo?.approvedRules)return false;
+  const sightseeing=p=>new Set(pricingServices(p,values).filter(x=>{
+    const r=automaticRate(p,x,values.arrival);return r&&['Activity','Disposal'].includes(r.category);
+  }).map(x=>x.day)).size;
+  const missing=p=>missingAutomaticRates(p,values).length;
+  // Do not accept a transfer-only or partly unpriced model proposal when
+  // the catalogue can construct a more complete itinerary for the same stay.
+  if(!missing(local)){
+    const transfers=p=>pricingServices(p,values).filter(x=>['Airport','Inter-hotel'].includes(automaticRate(p,x,values.arrival)?.category)).length;
+    return !!missing(ai)||sightseeing(ai)<sightseeing(local)||transfers(ai)<transfers(local);
+  }
+  return sightseeing(ai)<sightseeing(local)&&missing(local)<=missing(ai);
+}
 const cleanService=s=>String(s||'').toLowerCase().replace(/^suggested\s*:\s*/,'').replace(/[^\p{L}\d]+/gu,' ').trim();
 function serviceCategory(name){
   const n=cleanService(name);
@@ -1353,6 +1447,7 @@ function automaticRate(plan,x,arrival){
     // Avoid choosing a different airport, tour tier or inclusion from vague token overlap.
     const normalize=s=>cleanService(s).replace(/\b(?:entry tickets?|entrance tickets?|tickets?|admission|entry fee)$/,'').replace(/\b(?:with|and)\b/g,' ').replace(/\s+/g,' ').trim();
     candidates=regionRates.filter(r=>(!cat||r.category===cat)&&normalize(r.name)===normalize(x.name));
+    if(region==='Vietnam'&&candidates.length>1){const route=dayRoute(plan,x.day).toLowerCase();const local=candidates.filter(r=>r.city&&route.includes(r.city.toLowerCase()));if(local.length)candidates=local;}
   }
   if(!candidates.length&&region==='Thailand'&&!cat&&!x.thaiKey){
     const aliases=[
@@ -1456,7 +1551,7 @@ function openAutomaticPlan(plan,values){
   if(plan.suggested){draft.scope=scopes[1];draft.terms='Land only. Accommodation and flights excluded. Suggested sightseeing and leisure days; confirm inclusions and timings.';}
   draft.lines=automaticLines(plan,values);
   if(plan.referenceInfo){const h=plan.referenceInfo;draft.notes=[draft.notes,'AI itinerary references: '+h.savedVouchers+' saved vouchers, '+h.referenceItineraries+' reference itineraries; '+(h.approvedRules||0)+' approved rules supplied. Current supplier tariffs only; confirm unmatched services.'].filter(Boolean).join('\n');}
-  if(plan.historyFallback)draft.notes+='\nHistorical suggestion had unmatched tariffs; used the complete rate-based route template instead.';
+  if(plan.historyFallback)draft.notes+='\nUsed a catalogue-backed itinerary for the requested route because the AI suggestion was incomplete or had unmatched tariffs.';
   if(plan.unavailableFallback)draft.notes+='\nVoucher-based AI unavailable; local rate-based fallback.';
   dirty=true;editor();
   if(plan.referenceInfo)notify('AI consulted '+plan.referenceInfo.savedVouchers+' saved vouchers and '+plan.referenceInfo.referenceItineraries+' reference itineraries and '+(plan.referenceInfo.approvedRules||0)+' approved rules.');
@@ -1564,13 +1659,13 @@ function intake(ai,f={}){
     ${requestFields(f)}
     <label class="wide">Import itinerary PDF<input id="queryFile" type="file" accept=".pdf,application/pdf"></label>
     <small class="wide" id="fileStatus">Text PDFs up to 4 MB · 30 pages. The original file is discarded. Paste text for scanned pages.</small>
-    ${field('Enquiry / itinerary','text',f.text,'textarea','wide','4 Kuta & 2 Ubud, or paste a full day-wise itinerary…','maxlength="12000" rows="6"')}
+    ${field('Enquiry / itinerary','text',f.text,'textarea','wide','2 Krabi 3 Phuket, 4 Kuta 2 Ubud, or paste a full itinerary…','maxlength="12000" rows="6"')}
     ${select('03 · Costing method','mode',mode,['AI Costing','Paste Itinerary','Manual Costing'],'wide')}
     <div class="wide fields" id="localPlan">
     ${field('Route in travel order','route',f.route,'text','wide','Bangkok 2N, Phuket 3N')}
 
     <small class="wide" id="localTip"></small></div>
-    <p id="aiTip" class="wide hint">Check PDF text before sending. Remove names, contacts, IDs and rates. AI checks anonymized voucher itinerary patterns and available service names; current rates are matched inside CRM. Include cities, nights and guest counts.</p></div>`,
+    <p id="aiTip" class="wide hint">Check PDF text before sending. Remove names, contacts, IDs and rates. AI checks anonymized voucher itinerary patterns and available service names; current rates are matched inside CRM. Enter only cities and nights for a suggested land package (e.g. 2 Krabi 3 Phuket). Select pax above, or include pax in the request.</p></div>`,
     async values=>{
       const form=$('modalForm');
       if(form.dataset.pending)return;
@@ -1608,18 +1703,17 @@ function intake(ai,f={}){
           // Preserve exact, fully understood Pattaya enquiries and their established tariff rules.
           const quick=pattayaShort(values);
           if(quick&&!plan.referenceInfo?.approvedRules){openPattaya(quick,values);const h=plan.referenceInfo;if(h){draft.notes+='\nAI consulted '+h.savedVouchers+' saved vouchers and '+h.referenceItineraries+' reference itineraries; exact requested tours kept.';notify('Voucher history checked; requested Pattaya services retained.');}return;}
-          // For a route-only Bali request, preserve the working rate-based template
-          // if the historical suggestion would leave services unpriced.
-          const bali=baliShort(values,counts);
-          if(bali&&!plan.referenceInfo?.approvedRules&&missingAutomaticRates(plan,values).length&&!missingAutomaticRates(bali,values).length){
-            openAutomaticPlan({...bali,referenceInfo:plan.referenceInfo,historyFallback:true},values);
-            notify('Voucher history checked. Used the priceable Bali template because some suggested services lacked a tariff.');return;
+          const local=landShort(values,counts||paxCounts(values,plan));
+          if(preferShortPlan(plan,local,values)){
+            openAutomaticPlan({...local,referenceInfo:plan.referenceInfo,historyFallback:true},values);
+            notify('Voucher history checked. Used the catalogue-backed itinerary for the requested route.');return;
           }
+          if(local)plan.suggested=true;
           openAutomaticPlan(plan,values);
         }else reviewPlan(plan,values,false);
       }catch(e){if(form===$('modalForm')&&$('dialog').open){
-        if(useAI){const bali=baliShort(values,counts),quick=pattayaShort(values);
-          if(bali||quick){if(bali)openAutomaticPlan({...bali,unavailableFallback:true},values);else openPattaya(quick,values);notify('Voucher AI unavailable. Local costing opened instead.');return;}}
+        if(useAI){const local=landShort(values,counts),quick=pattayaShort(values);
+          if(local||quick){if(local)openAutomaticPlan({...local,unavailableFallback:true},values);else openPattaya(quick,values);notify('Voucher AI unavailable. Catalogue-based costing opened instead.');return;}}
         notify(e.message);}}
       finally{delete form.dataset.pending}
     },'Review services',true);
