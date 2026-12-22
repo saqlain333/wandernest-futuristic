@@ -2,6 +2,8 @@ name: Python travel AI adapter
 on:
   push:
     branches: [activity-library-development]
+  pull_request:
+    branches: [activity-library-development]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,7 +40,12 @@ jobs:
                   assert 'Kuta' in sent['messages'][0]['content'], 'Bali catalogue missing'
                   assert sent['messages'][-1]['content']=='Bali 5 nights'
           from app import _budget
-          _budget.clear()
+          import studio_security as guard
+          def reset_fixture_limits():
+              _budget.clear()
+              with guard.lock:
+                  guard.limits.clear()
+          reset_fixture_limits()
           with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
               with patch('groq.AsyncGroq') as sdk:
                   upstream=sdk.return_value.__aenter__.return_value.chat.completions.create=AsyncMock(return_value=mock_sdk('Travel plan'))
@@ -49,7 +56,7 @@ jobs:
                   assert upstream.call_count==30
           print('Rate limit: 30 accepted, request 31 blocked before upstream')
           from concurrent.futures import ThreadPoolExecutor
-          _budget.clear()
+          reset_fixture_limits()
           with patch.dict(os.environ,{'GROQ_API_KEY':'test-only','GROQ_MODEL':'mock'}):
               with patch('groq.AsyncGroq') as sdk:
                   upstream=sdk.return_value.__aenter__.return_value.chat.completions.create=AsyncMock(return_value=mock_sdk('Travel plan'))

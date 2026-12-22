@@ -366,6 +366,8 @@ def crm_router(valid, storage=Store, planner=None, managed=None):
             return RedirectResponse('/studio/login?role=staff&target=crm',status_code=303)
         nonce=secrets.token_urlsafe(24)
         html=page().replace('<script>',f'<script nonce="{nonce}">',1)
+        if role=='admin':
+            html=html.replace('<div class="bottom">','<div class="bottom"><a href="/studio/crm/manager/orion">ORION · Operations</a><a href="/studio/crm/manager/ledger">LEDGER · Finance</a>',1)
         if role=='staff':
             html=html.replace('<div class="avatar">A</div> <strong>Admin</strong>','<div class="avatar">S</div> <strong>Staff</strong>').replace('href="/studio/admin" title="Admin panel"','href="/studio/crm" title="CRM"').replace('id="admin">Admin panel','id="admin" hidden>Admin panel')
         return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY.replace('NONCE',nonce)})
@@ -443,6 +445,21 @@ def crm_router(valid, storage=Store, planner=None, managed=None):
         except Exception as exc:
             logger.error('Staff report unavailable (%s)',type(exc).__name__)
             return failure('Staff report unavailable. Please retry.',503)
+
+    @router.get('/manager/{manager}')
+    async def manager_report(request: Request, manager: str):
+        if not valid(request,'admin'):
+            return failure('Admin sign-in required.',401)
+        if manager not in ('orion','ledger'):
+            return failure('Manager unavailable.',404)
+        try:
+            from crm_managers import report, page_html
+            state,_=await load(True)
+            html=page_html(report(state,datetime.now(ZONE).date()),manager)
+            return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY})
+        except Exception as exc:
+            logger.error('Manager report unavailable (%s)',type(exc).__name__)
+            return failure('Manager report unavailable. Please retry.',503)
 
     @router.get('/security')
     async def security(request: Request):
