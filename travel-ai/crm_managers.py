@@ -1,6 +1,5 @@
 """Read-only ORION/LEDGER reports from the existing private CRM store."""
 from collections import defaultdict
-from datetime import date
 from decimal import Decimal, InvalidOperation
 from html import escape
 
