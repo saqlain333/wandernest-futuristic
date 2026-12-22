@@ -2,6 +2,8 @@ name: Static preview mobile QA
 on:
   push:
     branches: [activity-library-development]
+  pull_request:
+    branches: [activity-library-development]
   workflow_dispatch:
 permissions:
   contents: read
@@ -114,10 +116,13 @@ jobs:
                     await page.goto('http://127.0.0.1:8765/planner.html');
                     await page.evaluate(prompt=>{document.getElementById('prompt').value=prompt;document.getElementById('form').requestSubmit()},prompt);
                     await page.locator('#result article').first().waitFor();
-                    const data=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('wn-journey')));
-                    if(data.trip.nights!==nights||data.trip.rows.length!==nights+1)throw Error(prompt+' day count mismatch');
-                    if(route&&data.trip.route!==route)throw Error(prompt+' route mismatch');
-                    if(expected&&!JSON.stringify(data.trip.rows).includes(expected))throw Error(prompt+' missing activity');
+                    // The planner deliberately no longer persists travel requests in sessionStorage.
+                    const articles=page.locator('#result article');
+                    const title=(await page.locator('#result h2').textContent()).trim();
+                    const summary=await page.locator('#result > p').first().textContent();
+                    if((await articles.count())!==nights+1||!summary.includes(nights+' Nights / '+(nights+1)+' Days'))throw Error(prompt+' day count mismatch');
+                    if(route&&title!==route)throw Error(prompt+' route mismatch: '+title);
+                    if(expected&&!(await page.locator('#result').textContent()).includes(expected))throw Error(prompt+' missing activity');
                     console.log(engine.name(),width,prompt,'ITINERARY PASS');
                   }
                   if(width===390){
