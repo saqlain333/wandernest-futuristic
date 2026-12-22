@@ -1,4 +1,4 @@
-"""Admin-only CRM routes. Keep the portal's existing session boundary."""
+"""CRM routes with server-side staff and administrator permissions."""
 import asyncio
 import sys
 import subprocess
@@ -295,7 +295,18 @@ async def limited_body(request,maximum):
     return bytes(raw)
 
 
-def crm_router(valid, storage=Store, planner=None):
+def crm_router(valid, storage=Store, planner=None, managed=None):
+    async def access(request):
+        if valid(request,'admin'):
+            return 'admin'
+        if valid(request,'staff') or (managed is not None and await managed(request)):
+            return 'staff'
+        return ''
+
+    def workspace_data(state, revision, role):
+        data={k:v for k,v in state.items() if k!='voucherBook' and (role=='admin' or k!='learningRules')}
+        return {**data,'revision':revision,'accessRole':role}
+
     @asynccontextmanager
     async def lifecycle(_app):
         # Verify the actual deployed read/decrypt path, without delaying other tools.
@@ -340,11 +351,14 @@ def crm_router(valid, storage=Store, planner=None):
 
     @router.head('')
     @router.get('')
-    def crm_home(request: Request):
-        if not valid(request,'admin'):
-            return RedirectResponse('/studio/login?role=admin&target=crm',status_code=303)
+    async def crm_home(request: Request):
+        role=await access(request)
+        if not role:
+            return RedirectResponse('/studio/login?role=staff&target=crm',status_code=303)
         nonce=secrets.token_urlsafe(24)
         html=page().replace('<script>',f'<script nonce="{nonce}">',1)
+        if role=='staff':
+            html=html.replace('<div class="avatar">A</div> <strong>Admin</strong>','<div class="avatar">S</div> <strong>Staff</strong>').replace('href="/studio/admin" title="Admin panel"','href="/studio/crm" title="CRM"').replace('id="admin">Admin panel','id="admin" hidden>Admin panel')
         return HTMLResponse(html,headers={**PRIVATE,'Content-Security-Policy':POLICY.replace('NONCE',nonce)})
 
     @router.get('/register')
@@ -406,23 +420,25 @@ def crm_router(valid, storage=Store, planner=None):
 
     @router.get('/data')
     async def workspace(request: Request):
-        if not valid(request,'admin'):
-            return failure('Admin sign-in required.',401)
+        role=await access(request)
+        if not role:
+            return failure('CRM sign-in required.',401)
         try:
             state,revision=await load(True)
-            return reply({**{k:v for k,v in state.items() if k!='voucherBook'},'revision':revision,'hotels':HOTELS,'currencies':CURRENCY,
-                          'regions':REGIONS,'alerts':sum(1 for e in guard.recent() if e['alert']),'today':datetime.now(ZONE).date().isoformat()})
+            return reply({**workspace_data(state,revision,role),'hotels':HOTELS,'currencies':CURRENCY,
+                          'regions':REGIONS,'alerts':sum(1 for e in guard.recent() if e['alert']) if role=='admin' else 0,'today':datetime.now(ZONE).date().isoformat()})
         except Exception as exc:
             logger.error('CRM read unavailable (%s)',type(exc).__name__)
             return failure('Could not load private storage. Retry in a moment.',503)
 
     @router.post('/api')
     async def command(request: Request, background: BackgroundTasks):
-        if not valid(request,'admin'):
+        role=await access(request)
+        if not role:
             return failure('Session expired. Sign in again in another tab, then retry.',401)
         expected=str(request.base_url).rstrip('/').replace('http://','https://')
         if request.headers.get('origin')!=expected or request.headers.get('x-wn-crm')!='1':
-            return failure('Please open the CRM in the admin portal.',403)
+            return failure('Please open the CRM in the secure portal.',403)
         try:
             if request.headers.get('content-type','').split(';')[0]=='application/pdf':
                 request.state.operation='Extract itinerary PDF'
@@ -438,6 +454,8 @@ def crm_router(valid, storage=Store, planner=None):
                         return failure('Could not read this file. Paste the itinerary text.')
                     return reply(result,400 if 'error' in result else 200)
             if request.headers.get('content-type','').startswith('application/octet-stream'):
+                if role!='admin':
+                    return failure('Only administrators can import supplier rates.',403)
                 supplier=request.query_params.get('supplier','').strip()[:100]
                 if not supplier:
                     raise Problem('Enter a supplier name.')
@@ -450,6 +468,9 @@ def crm_router(valid, storage=Store, planner=None):
                 return failure('JSON required.',415)
             body=json.loads(await limited_body(request,1_600_000))
             action=body['action']
+            if role!='admin' and action not in ('operations','followUp','voucher','saveAgent','calculate','quote','save','status'):
+                request.state.operation='Blocked staff command'
+                return failure('Only administrators can manage supplier rates or shared settings.',403)
             if action in ('operations','followUp','voucher','saveAgent','calculate','quote','save','status','approveRates','importRates','editRate','saveLearningRule'):
                 request.state.operation=action
                 if action in ('save','status') and body.get('status') in ('Enquiry','Costing','Approved','Sent','Confirmed','Closed','Cancelled'):
@@ -488,7 +509,7 @@ def crm_router(valid, storage=Store, planner=None):
                 newrev=await storage().write(state,revision)
                 cache.update(state=state,revision=newrev,time=time.monotonic())
             background.add_task(storage().backup,state,newrev)
-            return reply({**{k:v for k,v in state.items() if k!='voucherBook'},'revision':newrev,'focus':focus})
+            return reply({**workspace_data(state,newrev,role),'focus':focus})
         except Conflict:
             return failure('Another session changed the workspace. Reload before saving again.',409)
         except TooLarge:

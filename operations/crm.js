@@ -32,6 +32,8 @@ const routeNames=['Bali','Bangkok & Pattaya','Phuket & Krabi'];
 const initialNights=[5,4,5];
 let db,view=0,draft,price,locked,dirty=false,seq=0,timer,messageTimer,writer=false,modalAction;
 let selected=new Set(),preview=[],editIndex,cartDay;
+const isAdmin=()=>db?.accessRole==='admin';
+const adminOnly=html=>isAdmin()?html:'';
 function notify(msg){
   if($('dialog').open){$('error').textContent=msg;return}
   clearTimeout(messageTimer);$('notice').textContent=msg;$('notice').hidden=false;
@@ -80,13 +82,14 @@ async function write(payload){
 function nav(){
   $('here').textContent=draft?'Trip costing':sections[view];
   $('nav').innerHTML=`<span class="navlabel">Workspace</span>`+sections.map((s,i)=>btn(s,'view',i,view===i?'active':'',types[i])).join('')+
-    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('Company email','emailBlank','','','file-text')}${btn('AI memory','learning','','','book-open')}${btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock')}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
-    <a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`;
+    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('Company email','emailBlank','','','file-text')}${adminOnly(btn('AI memory','learning','','','book-open')+btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock'))}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
+    ${adminOnly(`<a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`)}`;
   $('today').innerHTML=icon('calendar')+dateStr(db.today);
+  $('admin').style.display=isAdmin()?'':'none';
 }
 async function load(){
   try{db=await request();home(0)}
-  catch(e){$('main').innerHTML=banner(e.message)+btn('Retry','retry')+' <a class="btn" href="/studio/login?role=admin">Sign in</a>'}
+  catch(e){$('main').innerHTML=banner(e.message)+btn('Retry','retry')+' <a class="btn" href="/studio/login?role=staff&target=crm">Sign in</a>'}
 }
 const active=x=>['Enquiry','Costing'].includes(x.status);
 const quoted=x=>['Sent','Approved'].includes(x.status);
@@ -105,7 +108,7 @@ function home(tab,filter=''){
     ${ctrl('All stages','stage',[['Enquiry','Costing','Follow-ups due','Closed','All records'],['Approved','Sent'],['Confirmed','Cancelled']][tab])}</div><div id="list"></div></section>`;
   const starters=`<div class="panel pad"><h3>Start a query</h3><small>Try 3 N Pattaya Coral Alcazar Noong Nooch 3 pax</small><div class="actions blocktop">${btn('Quick estimate','quick','','primary')}${btn('AI Costing','ai')}${btn('Manual Costing','manualStart')}${btn('Paste Itinerary','paste')}</div></div><div class="sectionhead"><h2>Start from an itinerary</h2></div><div class="trips">${cards}</div>`;
   $('main').innerHTML=heading(sections[view],['Manage travel requests and prepare trip costs.','View approved offers and track guest decisions.','Track supplier confirmations and guest payments.'][view],
-    btn('Trip workflow','tripQueue')+btn('Reports','reports')+'<a class="btn" href="/studio#register">Agent sales</a>'+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
+    btn('Trip workflow','tripQueue')+adminOnly(btn('Reports','reports')+'<a class="btn" href="/studio#register">Agent sales</a>')+btn('Agents','book')+btn('Cost from PDF','pdf')+btn('New enquiry','new','','primary','plus'))+`<div class="stats">${stats}</div>`+
     (tab===0&&!db.jobs.length?starters:'')+list+(tab===0&&db.jobs.length?starters:'');
   if(filter)$('stage').value=filter;
   for(const k of ['find','dest','stage'])$(k).oninput=renderList;
@@ -312,7 +315,7 @@ function editor(){
     (locked?(['Approved','Sent','Confirmed'].includes(state)?btn('Guest PDF','quote',j.id,'primary','printer'):'')
     :btn('Save draft','save','','primary','check'));
   $('main').innerHTML=`<div class="row block">${btn(sections[view],'view',view,'subtle','arrow-left')}${statusTag(state)}<small id="dirty">${dirty?'Unsaved changes':''}</small></div>`+
-    heading(j.agent||'New enquiry',j.reference||'Trip costing',btn('Teach AI','teach','','','book-open')+(e&&['Approved','Sent','Confirmed'].includes(state)?btn('Email draft','emailJob',j.id):'')+actions)+workflow(e)+
+    heading(j.agent||'New enquiry',j.reference||'Trip costing',adminOnly(btn('Teach AI','teach','','','book-open'))+(e&&['Approved','Sent','Confirmed'].includes(state)?btn('Email draft','emailJob',j.id):'')+actions)+workflow(e)+
     `<div class="editor"><div>
     <section class="panel pad"><div class="pair"><h3>Enquiry details</h3>${locked?'':btn('Choose contact','attach')}</div><fieldset id="details" class="fields four" ${locked?'disabled':''}>
     ${field('Guest / agency','agent',j.agent,'text','two','Name required to save','maxlength="110"')}
@@ -473,7 +476,7 @@ function tripQueue(){
     ['Final profit',e=>finalProfit(e)!==null]
   ];
   show('Trip workflow','<p>Open a record at its current step. Follow-ups due appear first.</p>'+
-    btn('New enquiry','queueStart','','primary')+btn('Profit report','reports')+
+    btn('New enquiry','queueStart','','primary')+adminOnly(btn('Profit report','reports'))+
     groups.map(([label,test])=>{
       const entries=db.jobs.filter(test).sort((a,b)=>Number(!!due(b))-Number(!!due(a)));
       return '<div class="rule"></div><h3>'+label+' · '+entries.length+'</h3>'+
@@ -553,16 +556,17 @@ function rateRows(picking=false){
       (!x.bookingStart||x.bookingStart<=db.today)&&(!x.bookingEnd||x.bookingEnd>=db.today)))&&
     (approval==='All states'||tariffState(x)===approval)&&
     (!q||[x.name,x.supplier,x.city,x.source,x.region].join(' ').toLowerCase().includes(q)));
+  const editable=!picking&&isAdmin();
   const ids=rows.map(x=>x.id);
   $('matches').textContent=rows.length+' matching rates';
-  $('rateList').innerHTML=makeTable([...(picking?[]:['Select']),'Service','Rate / basis','Validity',''],rows.map(r=>
-    `<tr>${picking?'':`<td><input type="checkbox" aria-label="Select rate" data-rate="${r.id}" ${selected.has(r.id)?'checked':''}></td>`}
+  $('rateList').innerHTML=makeTable([...(editable?['Select']:[]),'Service','Rate / basis','Validity',''],rows.map(r=>
+    `<tr>${!editable?'':`<td><input type="checkbox" aria-label="Select rate" data-rate="${r.id}" ${selected.has(r.id)?'checked':''}></td>`}
     <td><span class="rate-title"><b>${esc(r.name)}</b></span><small>${esc(r.region)} · ${esc(r.category)} · ${esc(r.supplier)}</small>
     <small>${esc(r.source)}</small></td>
     <td class="nowrap">${ratePrice(r)}<small>${esc(r.basis)}</small></td>
     <td>${tariffLabel(r)}${r.start||r.end?`<small>${dateStr(r.start)} – ${dateStr(r.end)}</small>`:''}</td>
-    <td>${picking?btn('Select','pick',r.id):mini('Edit rate','rateEdit',r.id,'pencil')}</td></tr>`).join(''),'No matching rates');
-  if(!picking){
+    <td>${picking?btn('Select','pick',r.id):adminOnly(mini('Edit rate','rateEdit',r.id,'pencil'))}</td></tr>`).join(''),'No matching rates');
+  if(editable){
     $('markAll').checked=!!ids.length&&ids.every(id=>selected.has(id));
     $('markAll').onchange=()=>{for(const id of ids)$('markAll').checked?selected.add(id):selected.delete(id);rateRows()};
     for(const el of $('rateList').querySelectorAll('input[data-rate]'))el.onchange=()=>{
@@ -580,8 +584,8 @@ function rateGrid(pick){
   return `<div class="toolbar">${search('query','Find service, supplier or city')}
     ${pick?'':ctrl('All destinations','regionFilter',db.regions)}
     ${ctrl('All services','kind',kinds)}${ctrl('All states','approval',['Active','Upcoming','Expired','Conflict'])}</div>
-    <div class="pair" style="padding:0 20px 14px">${pick?'':`<label class="check"><input type="checkbox" id="markAll">Select filtered</label>`}
-    <small id="matches"></small>${pick?'':`<button class="primary" id="rateBtn" data-act="review"></button>`}</div>
+    <div class="pair" style="padding:0 20px 14px">${pick||!isAdmin()?'':`<label class="check"><input type="checkbox" id="markAll">Select filtered</label>`}
+    <small id="matches"></small>${pick||!isAdmin()?'':`<button class="primary" id="rateBtn" data-act="review"></button>`}</div>
     <div id="rateList" class="${pick?'scroll pick':''}"></div>`;
 }
 function bindGrid(pick){
@@ -591,7 +595,7 @@ function bindGrid(pick){
 function ratesPage(){
   selected.clear();
   $('main').innerHTML=heading('Supplier rates',db.rates.length+' services',
-    btn('Import Excel','import','','','upload')+btn('Add rate','rateNew','','primary','plus'))+
+    adminOnly(btn('Import Excel','import','','','upload')+btn('Add rate','rateNew','','primary','plus')))+(!isAdmin()?banner('Supplier catalogue is read-only for staff. Contact an administrator to update prices.','ok'):'')+
     `<section class="panel">${rateGrid(false)}</section>`;
   bindGrid(false);
 }
@@ -1957,6 +1961,7 @@ const commands={
 document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-act]');
   if(!t||writer)return;
+  if(!isAdmin()&&['import','review','rateEdit','rateNew','security','learning','learningEdit','teach','reports'].includes(t.dataset.act)){notify('Administrator permission required.');return;}
   try{await commands[t.dataset.act](t.dataset.id)}catch(e){notify(e.message)}
 });
 $('dialog').addEventListener('cancel',e=>{if(writer)e.preventDefault();else lastInput=null});

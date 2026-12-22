@@ -309,7 +309,7 @@ def session_valid(request, role):
 
 def signed_in(role,subject='user',crm=False):
     landing='/studio/crm' if crm else '/studio/admin'
-    response=RedirectResponse(landing if role=='admin' else '/studio',303)
+    response=RedirectResponse(landing if role=='admin' or crm else '/studio',303)
     for other in ('admin','staff','managed'):
         if role!=other:
             response.delete_cookie('wn_'+other,path='/studio',secure=True,httponly=True,samesite='strict')
@@ -324,7 +324,7 @@ def studio_login(role: str="staff", error: str="", target: str=""):
     role="admin" if role=="admin" else "staff"
     page=Path(__file__).resolve().parent.parent/"operations/studio-login.html"
     html=page.read_text()
-    if role=='admin' and target=='crm':
+    if target=='crm':
         html=html.replace('Voucher Studio · Secure access','CRM · Secure access').replace(
             '<label>Login type','<input type="hidden" name="target" value="crm"><label>Login type')
     return HTMLResponse(html.replace('<script>',f'<script nonce="{nonce}">').replace("ROLE_VALUE",role).replace("ERROR_VALUE","Incorrect credentials or temporarily unavailable." if error else ""),headers={"Cache-Control":"no-store","X-Frame-Options":"DENY","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":f"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-{nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
@@ -344,7 +344,7 @@ async def studio_signin(request: Request):
     raw=await studio_form_body(request)
     fields=parse_qs(raw.decode("utf-8",errors="replace"))
     role="admin" if fields.get("role",[""])[0]=="admin" else "staff"
-    crm=role=='admin' and fields.get('target')==['crm']
+    crm=fields.get('target')==['crm']
     username=os.getenv("VOUCHER_ADMIN_USER","Admin") if role=="admin" else os.getenv("VOUCHER_STUDIO_USER","staff")
     key=role_secret(role)
 
@@ -353,7 +353,7 @@ async def studio_signin(request: Request):
             try:
                 uid=await StaffStore().authenticate(fields.get("username",[""])[0],fields.get("password",[""])[0])
                 if uid:
-                    return signed_in('managed',uid)
+                    return signed_in('managed',uid,crm=crm)
             except Exception:
                 raise HTTPException(503,"Staff storage unavailable")
         guard.failed_login(role)
@@ -442,11 +442,11 @@ _draft_slots=deque()
 
 
 async def plan_quote(request: Request, load):
-    if not session_valid(request,'admin'):
-        return failure('Admin sign-in required.',401)
+    if not (session_valid(request,'admin') or session_valid(request,'staff') or await managed_session_valid(request)):
+        return failure('CRM sign-in required.',401)
     if (request.headers.get('origin')!=str(request.base_url).rstrip('/').replace('http://','https://')
             or request.headers.get('x-wn-crm')!='1'):
-        return failure('Open the CRM in the admin portal.',403)
+        return failure('Open the CRM in the secure portal.',403)
     if request.headers.get('content-type','').split(';')[0].strip()!='application/json':
         return failure('JSON required.',415)
     try:
@@ -478,7 +478,7 @@ async def plan_quote(request: Request, load):
         return failure('Could not build a safe draft. Check cities and nights, or use Paste Itinerary.',502)
 
 
-app.include_router(crm_router(session_valid,planner=plan_quote))
+app.include_router(crm_router(session_valid,planner=plan_quote,managed=managed_session_valid))
 
 import asyncio
 import sys
