@@ -82,7 +82,7 @@ async function write(payload){
 function nav(){
   $('here').textContent=draft?'Trip costing':sections[view];
   $('nav').innerHTML=`<span class="navlabel">Workspace</span>`+sections.map((s,i)=>btn(s,'view',i,view===i?'active':'',types[i])).join('')+
-    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('Company email','emailBlank','','','file-text')}${adminOnly(btn('AI memory','learning','','','book-open')+btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock'))}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
+    `${btn('Agents','book','','','book-open')}<span class="navlabel">Tools</span>${btn('Company email','emailBlank','','','file-text')}${adminOnly(btn('Staff report','staffReport','','','file-text')+btn('AI memory','learning','','','book-open')+btn(db.alerts?'Security · '+db.alerts+' alerts':'Security','security','','','clock'))}<a href="/studio" target="_blank" rel="noopener">${icon('ticket')}Voucher Studio</a>
     ${adminOnly(`<a href="/studio/crm/classic" target="_blank" rel="noopener">${icon('calculator')}Classic costing</a>`)}`;
   $('today').innerHTML=icon('calendar')+dateStr(db.today);
   $('admin').style.display=isAdmin()?'':'none';
@@ -801,6 +801,25 @@ function booking(){
 }
 
 
+async function staffReport(filters={}){
+  if(!isAdmin())return;
+  const params=new URLSearchParams({start:filters.start||db.today.slice(0,7)+'-01',end:filters.end||db.today});
+  const res=await fetch('/studio/crm/staff-report?'+params,{cache:'no-store'});
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||'Could not load staff report.');
+  const selected=filters.staff||'', rows=data.rows.filter(r=>!selected||r.id===selected);
+  const stamp=s=>s?new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—';
+  const exportParams=new URLSearchParams(params);exportParams.set('staff',selected);
+  const range='<div class="fields">'+field('From','start',data.start,'date','','','required')+field('To','end',data.end,'date','','','required')+
+    '<label class="wide">Staff<select name="staff"><option value="">All users</option>'+data.rows.map(r=>'<option value="'+esc(r.id)+'" '+(selected===r.id?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label></div>';
+  show('Staff performance',range+'<p class="hint">Activity counts are unique cases per user in the selected dates. Confirmed booking values follow the user who first confirmed. Historical records without a user remain unassigned. Times are IST; last login is recent service-session history only.</p>'+
+    '<a class="btn" href="/studio/crm/staff-report/export?'+esc(exportParams.toString())+'">Export Excel-compatible CSV</a>'+
+    makeTable(['Staff','Enquiries','Costings','Quotes','Sent','Confirmed','Follow-ups','Open follow-ups','Operations','Vouchers','Cancelled','Last activity','Last login'],rows.map(r=>'<tr><td>'+esc(r.name)+(r.active===false?' (inactive)':'')+'</td>'+[r.enquiries,r.costings,r.quotations,r.sent,r.confirmed,r.followUps,r.openFollowUps,r.operations,r.vouchers,r.cancelled,stamp(r.lastActivity),stamp(r.lastLogin)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join(''),'No recorded activity')+
+    '<h3>Sales and profit</h3><p>CRM and voucher register are separate to avoid double counting. Currencies are not combined.</p>'+
+    makeTable(['Staff','Source','Sales','Purchase','Profit'],rows.flatMap(r=>r.money.map(m=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(m.source)+'</td><td>'+fmt(m.sales,m.currency)+'</td><td>'+fmt(m.cost,m.currency)+'</td><td>'+fmt(m.profit,m.currency)+'</td></tr>')).join(''),'No confirmed sales in these dates')+
+    '<h3>Activity history</h3><p>Latest 500 dated records across users.</p>'+
+    makeTable(['Staff','Time','Activity','Reference'],data.activity.filter(e=>!selected||e.id===selected).map(e=>'<tr><td>'+esc(e.name)+'</td><td>'+esc(stamp(e.date))+'</td><td>'+esc(e.action)+'</td><td>'+esc(e.reference)+'</td></tr>').join(''),'No activity in these dates'),staffReport,'Apply filters',true);
+}
 function reports(){
   const groups=new Map();
   for(const e of db.jobs.filter(booked)){
@@ -1883,7 +1902,7 @@ const commands={
       makeTable(['Time · IST','Account','Activity','Status'],events.map(e=>`<tr><td>${esc(new Date(e.time).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))}</td>
         <td>${esc(e.actor)}</td><td>${esc(e.action)}</td><td>${tag(e.alert?'Alert · '+e.status:String(e.status),e.alert?'warn':'ok')}</td></tr>`).join(''),'No activity recorded'),null,'',true);
   },
-  reports,
+  reports,staffReport:()=>staffReport(),
   book:()=>{if(!dirty||confirm('Discard unsaved changes and open agents?')){if(draft){dirty=false;home(0)}directory('book')}},
   agentHistory:id=>{
     const a=agentBy(id);
@@ -1961,7 +1980,7 @@ const commands={
 document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-act]');
   if(!t||writer)return;
-  if(!isAdmin()&&['import','review','rateEdit','rateNew','security','learning','learningEdit','teach','reports'].includes(t.dataset.act)){notify('Administrator permission required.');return;}
+  if(!isAdmin()&&['import','review','rateEdit','rateNew','security','learning','learningEdit','teach','reports','staffReport'].includes(t.dataset.act)){notify('Administrator permission required.');return;}
   try{await commands[t.dataset.act](t.dataset.id)}catch(e){notify(e.message)}
 });
 $('dialog').addEventListener('cancel',e=>{if(writer)e.preventDefault();else lastInput=null});

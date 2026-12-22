@@ -364,14 +364,17 @@ async def studio_signin(request: Request):
 from auth_store import StaffStore
 from html import escape
 
-async def managed_session_valid(request):
+async def managed_account(request):
     try:
         uid=guard.verify(request,'managed')
         if not uid:
             return False
-        return any(u["id"]==uid and u["active"] for u in await StaffStore().list())
+        return next((u for u in await StaffStore().list() if u["id"]==uid and u["active"]),None)
     except Exception:
         return False
+
+async def managed_session_valid(request):
+    return bool(await managed_account(request))
 
 @app.get("/studio/admin/users",include_in_schema=False)
 async def manage_users(request: Request):
@@ -478,7 +481,7 @@ async def plan_quote(request: Request, load):
         return failure('Could not build a safe draft. Check cities and nights, or use Paste Itinerary.',502)
 
 
-app.include_router(crm_router(session_valid,planner=plan_quote,managed=managed_session_valid))
+app.include_router(crm_router(session_valid,planner=plan_quote,managed=managed_account))
 
 import asyncio
 import sys

@@ -36,10 +36,10 @@ def cents(amount,unit,pax):
 
 
 def summary(row):
-    return {k:v for k,v in row.items() if k not in ('fields','hotels','messages','owners')}
+    return {k:v for k,v in row.items() if k not in ('fields','hotels','messages','owners','reportOwner')}
 
 
-def record(state,payload,actor,now,admin):
+def record(state,payload,actor,now,admin,report_actor=None):
     rows=state.setdefault('voucherBook',[])
     old=next((r for r in rows if r['id']==payload.get('id')),None)
     if (old and old['version']!=payload.get('version')) or (not old and payload.get('version')!=0):
@@ -77,6 +77,10 @@ def record(state,payload,actor,now,admin):
              created=old['created'] if old else now.isoformat(),updated=now.isoformat(),cancelled=False,
              sale=cents(b.selling,b.sellUnit,b.pax),cost=cents(b.purchasing,b.buyUnit,b.pax))
     row.update(company=company,version=b.version+1)
+    if old and old.get("reportOwner"):
+        row["reportOwner"]=old["reportOwner"]
+    elif not old and report_actor:
+        row["reportOwner"]=report_actor
     if not match:
         agents.append(Agent(agency=company,person=b.person).model_dump())
     if old:

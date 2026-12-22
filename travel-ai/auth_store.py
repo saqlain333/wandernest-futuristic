@@ -64,6 +64,7 @@ class StaffStore:
                 if len(users) >= 10 or any(u["username"] == username for u in users):
                     raise ValueError("Account limit or duplicate username")
                 user = {"id":secrets.token_hex(16),"assigned_to":assigned_to,"username":username,"password_hash":password_hash(password),"active":True}
+                user["reportId"] = user["id"]
                 body = {"message":"Update staff account store","branch":"main","content":base64.b64encode(json.dumps(users+[user]).encode()).decode()}
                 if sha:
                     body["sha"] = sha
@@ -93,6 +94,7 @@ class StaffStore:
                 user = next((u for u in users if u["id"] == uid), None)
                 if not user:
                     raise ValueError("Unknown account")
+                user.setdefault("reportId",user["id"])
                 if action == "delete":
                     users.remove(user)
                 elif action == "toggle":

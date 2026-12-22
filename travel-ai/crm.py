@@ -15,9 +15,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import APIRouter, Request, BackgroundTasks
-from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
+from staff_report import account_actor, record_activity, report_range, build_report, export_report
 from crm_store import Store, Conflict, TooLarge
 from crm_learning import save_rule
 from crm_pricing import Agent, Job, Rate, calculate, uid
@@ -119,6 +120,7 @@ def save_case(state,body,now):
     if not existing or existing['status']!=status:
         entry['history'].append([status,entry['updated']])
     if existing:
+        entry['staffEvents']=existing.get('staffEvents',[])
         state['jobs'].remove(existing)
     state['jobs'].insert(0,entry)
     return job.id
@@ -298,13 +300,20 @@ async def limited_body(request,maximum):
 def crm_router(valid, storage=Store, planner=None, managed=None):
     async def access(request):
         if valid(request,'admin'):
+            request.state.crm_actor=['admin','Administrator']
             return 'admin'
-        if valid(request,'staff') or (managed is not None and await managed(request)):
+        if valid(request,'staff'):
+            request.state.crm_actor=['shared-staff','Shared staff login']
+            return 'staff'
+        user=await managed(request) if managed is not None else None
+        if user:
+            request.state.crm_actor=account_actor(user)
             return 'staff'
         return ''
 
     def workspace_data(state, revision, role):
         data={k:v for k,v in state.items() if k!='voucherBook' and (role=='admin' or k!='learningRules')}
+        data['jobs']=[{k:v for k,v in j.items() if k!='staffEvents'} for j in state['jobs']]
         return {**data,'revision':revision,'accessRole':role}
 
     @asynccontextmanager
@@ -368,11 +377,15 @@ def crm_router(valid, storage=Store, planner=None, managed=None):
         from auth_store import StaffStore
         admin=valid(request,'admin')
         actor='Admin' if admin else 'Staff' if valid(request,'staff') else ''
+        report_actor=['admin','Administrator'] if admin else ['shared-staff','Shared staff login']
         try:
             if not actor:
                 who=guard.verify(request,'managed')
                 if who:
-                    actor=next(('Staff · '+u['username'] for u in await StaffStore().list() if u['id']==who and u['active']),'')
+                    user=next((u for u in await StaffStore().list() if u['id']==who and u['active']),None)
+                    if user:
+                        actor='Staff · '+user['username']
+                        report_actor=account_actor(user)
             if not actor:
                 return failure('Sign in to Voucher Studio again.',401)
             if request.method=='GET':
@@ -392,7 +405,7 @@ def crm_router(valid, storage=Store, planner=None, managed=None):
             payload=json.loads(await limited_body(request,125000))
             state,revision=await load()
             state=deepcopy(state)
-            row=record(state,payload,actor,datetime.now(ZONE),admin)
+            row=record(state,payload,actor,datetime.now(ZONE),admin,report_actor)
             async with lock:
                 newrev=await storage().write(state,revision)
                 cache.update(state=state,revision=newrev,time=time.monotonic())
@@ -411,6 +424,25 @@ def crm_router(valid, storage=Store, planner=None, managed=None):
             return failure(str(exc)[:150])
         except Exception:
             return failure('Cannot verify save. Check history before retrying.',503)
+
+    @router.get('/staff-report')
+    @router.get('/staff-report/export')
+    async def staff_report(request: Request):
+        if not valid(request,'admin'):
+            return failure('Admin sign-in required.',401)
+        try:
+            start,end=report_range(request.query_params.get('start'),request.query_params.get('end'),datetime.now(ZONE).date())
+            from auth_store import StaffStore
+            state,_=await load(True)
+            report=build_report(state,await StaffStore().list(),start,end,guard.recent())
+            if request.url.path.endswith('/export'):
+                return Response(export_report(report,request.query_params.get('staff','')),media_type='text/csv',headers={**PRIVATE,'Content-Disposition':'attachment; filename=staff-report.csv'})
+            return reply(report)
+        except ValueError:
+            return failure('Check report dates.')
+        except Exception as exc:
+            logger.error('Staff report unavailable (%s)',type(exc).__name__)
+            return failure('Staff report unavailable. Please retry.',503)
 
     @router.get('/security')
     async def security(request: Request):
@@ -505,6 +537,26 @@ def crm_router(valid, storage=Store, planner=None, managed=None):
                 revise_rates(state,body,now)
             else:
                 raise Problem('Unknown command.')
+            if action in ('save','status','operations','followUp'):
+                key=focus if action=='save' else body['id']
+                entry=next(j for j in state['jobs'] if j['job']['id']==key)
+                actor=request.state.crm_actor
+                if action=='save':
+                    if len(entry['history'])==1 and not entry.get('staffEvents') and 'staffEvents' not in entry:
+                        record_activity(entry,actor,'Created',now)
+                    record_activity(entry,actor,'Saved',now)
+                    if entry['status'] in ('Costing','Approved'):
+                        record_activity(entry,actor,'Costing',now)
+                    if entry['status']=='Approved':
+                        record_activity(entry,actor,'Approved',now)
+                elif action=='status':
+                    stage=entry['status']
+                    if stage!='Confirmed' or not any(h[0]=='Confirmed' for h in entry['history'][:-1]):
+                        record_activity(entry,actor,stage,now)
+                    else:
+                        record_activity(entry,actor,'Payment update',now)
+                else:
+                    record_activity(entry,actor,'Follow-up' if action=='followUp' else 'Operations',now)
             async with lock:
                 newrev=await storage().write(state,revision)
                 cache.update(state=state,revision=newrev,time=time.monotonic())
