@@ -166,9 +166,14 @@ main{max-width:1450px;margin:auto;padding:12px 26px 50px}.tabs{display:flex;gap:
     for(const rate of workspace.rates){if(draft.destination&&rate.destination&&rate.destination.toLowerCase()!==draft.destination.trim().toLowerCase())continue;
       const o=new Option(rate.name+' · '+rate.currency+' '+rate.rate+' · '+rate.basis,rate.id);if(!C.validRate(rate,draft.arrival))o.text+=' · check service date';picker.append(o)}
   }
+  function syncTripDates(clearDeparture=false) {
+    const departure=$('details').querySelector('[data-field=departure]');
+    departure.min=draft.arrival?new Date(Date.parse(draft.arrival)+86400000).toISOString().slice(0,10):'';
+    if(clearDeparture&&departure.min&&draft.departure&&draft.departure<departure.min)draft.departure=departure.value='';
+  }
   function renderDraft() {
     for(const field of $('details').querySelectorAll('[data-field]'))field.value=draft[field.dataset.field];
-    renderItems();renderFx();ratePicker();calculate();
+    syncTripDates();renderItems();renderFx();ratePicker();calculate();
   }
   function saveDraft() {
     if(!draft.reference.trim())draft.reference='WN-'+draft.id.slice(0,8).toUpperCase();
@@ -197,7 +202,7 @@ main{max-width:1450px;margin:auto;padding:12px 26px 50px}.tabs{display:flex;gap:
   options($('booking-status'),C.statuses,draft.status);options($('base-currency'),C.currencies,draft.base);
   options($('rate-category'),C.categories,'Hotel');options($('rate-basis'),C.bases,'Fixed');options($('rate-currency'),C.currencies,'THB');
   document.querySelector('.tabs').addEventListener('click',e=>{const tab=e.target.closest('[data-tab]')?.dataset.tab;if(tab)openTab(tab)});
-  $('details').addEventListener('input',e=>{const k=e.target.dataset.field;if(!k)return;draft[k]=e.target.value;changed();if(k==='base'){draft.fx={};renderFx();say('Costing currency changed. Re-enter currency conversion rates.');}if(k==='destination'||k==='arrival')ratePicker();calculate();});
+  $('details').addEventListener('input',e=>{const k=e.target.dataset.field;if(!k)return;draft[k]=e.target.value;if(k==='arrival')syncTripDates(true);changed();if(k==='base'){draft.fx={};renderFx();say('Costing currency changed. Re-enter currency conversion rates.');}if(k==='destination'||k==='arrival')ratePicker();calculate();});
   $('fx').addEventListener('input',e=>{if(e.target.dataset.currency){draft.fx[e.target.dataset.currency]=e.target.value;changed();calculate();}});
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const item=C.newLine();item.category=b.dataset.add;item.currency=draft.base;item.basis={Hotel:'Per room/night',Activity:'Per traveller',Transfer:'Per vehicle',Meal:'Per traveller',Other:'Fixed'}[item.category];item.date=draft.arrival;draft.lines.push(item);changed();renderItems();renderFx();calculate();});
   $('items').addEventListener('input',e=>{

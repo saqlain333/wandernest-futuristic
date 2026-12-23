@@ -59,8 +59,12 @@ def record(state,payload,actor,now,admin,report_actor=None):
         raise ValueError('Unknown voucher field.')
     if any(not f.get(k,'').strip() for k in ('guest','reference','pax','destination')):
         raise ValueError('Complete the voucher before saving.')
-    if date.fromisoformat(f['departure'])<=date.fromisoformat(f['arrival']) or any(len(h)!=6 for h in b.hotels):
+    arrival, departure = date.fromisoformat(f['arrival']), date.fromisoformat(f['departure'])
+    if departure <= arrival or any(len(h)!=6 for h in b.hotels):
         raise ValueError('Check travel dates and hotel details.')
+    for h in b.hotels:
+        if not arrival <= date.fromisoformat(h[1]) < date.fromisoformat(h[2]) <= departure:
+            raise ValueError('Check hotel dates against travel dates.')
     if b.booked>now.date():
         raise ValueError('Confirmation date cannot be in the future.')
     company=' '.join(b.company.split())

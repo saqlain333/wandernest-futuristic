@@ -1,0 +1,36 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const voucher=fs.readFileSync('operations/voucher-studio.html','utf8');
+new vm.Script(voucher.split('<script>')[1].split('</script>')[0]);
+const start=voucher.indexOf('function nextTravelDate'),end=voucher.indexOf('function addHotel',start);
+const a={value:'2026-12-28'},d={value:'2027-01-02',dispatchEvent(){}},checkIn={value:'2026-12-30'},checkOut={value:'2027-01-02'};
+const ctx={assert,a,d,checkIn,checkOut,Event:class{},document:{querySelector:s=>s.includes('arrival')?a:d},$:()=>({children:[{querySelectorAll:()=>[{},checkIn,checkOut]}]})};
+vm.runInNewContext(voucher.slice(start,end)+`
+syncTravelDates();
+assert.equal(d.min,'2026-12-29');
+assert.equal(d.value,'2027-01-02');
+assert.equal(checkIn.min,'2026-12-28');
+assert.equal(checkIn.max,'2027-01-01');
+assert.equal(checkOut.min,'2026-12-31');
+assert.equal(checkOut.max,'2027-01-02');
+checkIn.value='2027-01-02';syncTravelDates(false,checkIn);assert.equal(checkOut.value,'');
+a.value='2027-01-02';syncTravelDates(true);assert.equal(d.value,'');assert.equal(d.min,'2027-01-03');
+a.value='';syncTravelDates();assert.equal(d.min,'');
+assert.equal(nextTravelDate('2026-12-31'),'2027-01-01');
+`,ctx);
+const classic=fs.readFileSync('operations/costing-studio.html','utf8');
+const start2=classic.indexOf('  function syncTripDates'),end2=classic.indexOf('  function renderDraft',start2);
+const departure={value:'2027-01-02'},draft={arrival:'2026-12-28',departure:'2027-01-02'};
+vm.runInNewContext(classic.slice(start2,end2)+`syncTripDates();assert.equal(departure.min,'2026-12-29'); draft.arrival='2027-01-03';syncTripDates(true);assert.equal(departure.value,'');assert.equal(draft.departure,'');`,{assert,departure,draft,$:()=>({querySelector:()=>departure})});
+const source=fs.readFileSync('operations/crm.js','utf8').split('document.addEventListener')[0];
+const fields={query:{value:''},kind:{value:'All services'},approval:{value:'All states'},matches:{},rateList:{},regionFilter:{value:'All destinations'},markAll:{},rateBtn:{}};
+vm.runInNewContext(source+`
+const rate=(id,region,city)=>({id,name:id,region,city,category:'Airport',supplier:'Test',source:'Test',basis:'Vehicle',currency:'THB',rate:'100',fleet:[],approved:true,start:'',end:''});
+db={accessRole:'staff',today:'2026-12-24',rates:[rate('BKK transfer','Bangkok & Pattaya','Pattaya'),rate('HKT transfer','Phuket & Krabi','Phuket'),rate('Bangkok shared','Thailand','Bangkok'),rate('Phuket hotel','Thailand','Phuket'),rate('General Thailand','Thailand',''),rate('Bali transfer','Bali','Bali')]};
+draft={region:'Thailand',stops:[{city:'Pattaya',nights:2},{city:'Bangkok',nights:2}]};
+rateRows(true);assert.equal(fields.matches.textContent,'3 matching rates');assert(!fields.rateList.innerHTML.includes('HKT transfer'));assert(fields.rateList.innerHTML.includes('BKK transfer'));
+draft.stops=[{city:'Bangkok',nights:2},{city:'Phuket',nights:3}];rateRows(true);assert.equal(fields.matches.textContent,'5 matching rates');
+draft.stops=[{city:'Krabi',nights:2}];rateRows(true);assert.equal(fields.matches.textContent,'3 matching rates');assert(!fields.rateList.innerHTML.includes('BKK transfer'));
+draft.stops=[];draft.region='Bangkok & Pattaya';rateRows(true);assert.equal(fields.matches.textContent,'3 matching rates');
+rateRows(false);assert.equal(fields.matches.textContent,'6 matching rates');
+`,{assert,fields,document:{getElementById:id=>fields[id]}});
+console.log('Date constraints, New Year rollover, manual route filtering and full catalogue verified.');

@@ -33,6 +33,17 @@ class Register(unittest.TestCase):
             self.save(version=2,cancel=True)
         self.assertTrue(self.save(version=2,cancel=True,admin=True)['cancelled'])
 
+    def test_travel_date_bounds(self):
+        fields={**self.req['fields'],'arrival':'2026-12-28','departure':'2027-01-02'}
+        for start,end in [('2026-12-27','2027-01-02'),('2026-12-28','2026-12-27'),
+                          ('2026-12-28','2026-12-28'),('2026-12-28','2027-01-03')]:
+            with self.assertRaises(ValueError):
+                self.save(fields=fields,hotels=[['Test hotel',start,end,'','','Bangkok']])
+        with self.assertRaises(ValueError):
+            self.save(fields={**fields,'departure':'2026-12-27'})
+        r=self.save(fields=fields,hotels=[['Test hotel','2026-12-28','2027-01-02','','','Bangkok']])
+        self.assertEqual(r['departure'],'2027-01-02')
+
     def test_bad_amount(self):
         for v in ['-1','1.555','Infinity','','1e5']:
             with self.assertRaises(ValueError):

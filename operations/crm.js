@@ -544,12 +544,32 @@ function ratePrice(r){
   return r.fleet.length?r.fleet.map(v=>esc(v.name)+' · '+fmt(v.rate,r.currency)).join('<br>'):
     `${fmt(r.rate,r.currency)}${r.basis==='Person'?`<small>Child ${fmt(r.child===''?null:r.child,r.currency)}</small>`:''}`;
 }
+// Limit manual picking to the selected Thai travel areas, not the whole country.
+function thaiRateArea(city){
+  const c=String(city||'').toLowerCase().trim();
+  if(/\b(bangkok|pattaya|bkk|dmk|suvarnabhumi|don mueang|jomtien|ch[a-z]*on buri|chonburi)\b/.test(c))return 'Bangkok & Pattaya';
+  if(/\b(phuket|krabi|patong|kata|karon|ao nang|khao lak|khaolak|phi phi|koh lanta|hkt|kbv)\b/.test(c))return 'Phuket & Krabi';
+  return c;
+}
+function rateInTrip(rate,trip){
+  const region=country(trip.region);
+  if(country(rate.region)!==region)return false;
+  if(region!=='Thailand')return true;
+  const areas=new Set((trip.stops||[]).map(s=>thaiRateArea(s.city)).filter(Boolean));
+  if(!areas.size&&trip.region!=='Thailand')areas.add(trip.region);
+  if(!areas.size)return true;
+  if(rate.region!=='Thailand')return areas.has(rate.region);
+  const area=thaiRateArea(rate.city);
+  // General Thailand tariffs are relevant unless tagged to an unrelated area.
+  if(!area||['thailand','all','all cities','nationwide','all thailand'].includes(area))return true;
+  return areas.has(area);
+}
 function rateRows(picking=false){
   const val=id=>$(id)?.value||'';
   const q=val('query').trim().toLowerCase(),region=picking?draft.region:val('regionFilter');
-  const kind=val('kind'),approval=val('approval'),regionCountry=country(region);
+  const kind=val('kind'),approval=val('approval');
   const rows=db.rates.filter(x=>
-    (!region||region==='All destinations'||(picking?country(x.region)===regionCountry:x.region===region))&&
+    (!region||region==='All destinations'||(picking?rateInTrip(x,draft):x.region===region))&&
     (kind==='All services'||x.category===kind)&&
     (!picking||!hotelStay||(x.category==='Hotel'&&x.city?.toLowerCase()===hotelStay.city.toLowerCase()&&
       (!x.start||x.start<=offset(draft.arrival,cartDay-1))&&(!x.end||x.end>=offset(draft.arrival,cartDay-1))&&
