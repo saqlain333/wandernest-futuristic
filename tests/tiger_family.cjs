@@ -1,0 +1,23 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const code=fs.readFileSync('operations/crm.js','utf8').split('document.addEventListener')[0];
+vm.runInNewContext(code+`
+const rate=(id,slot,name,region='Phuket & Krabi',city='Phuket',basis='Person',category='Activity')=>({id,slot,name,region,city,basis,category,supplier:'Test',source:'CT-YK · 0',currency:'THB',rate:'100',child:'80',infant:'',fleet:basis==='Vehicle'?[{name:'Van',capacity:8,rate:'500'}]:[],approved:true,start:'',end:''});
+const medium=rate('medium','hkt-273','Medium Tiger');
+const small=rate('smallest','hkt-277','Smallest Tiger');
+const vehicle=rate('car','hkt-41','City Tour + Tiger Kingdom vehicle','Phuket & Krabi','Phuket','Vehicle','Disposal');
+const pattaya=rate('p-small','','Tiger Park Smallest Tiger','Bangkok & Pattaya','Pattaya');
+db={rates:[medium,small,vehicle,pattaya]};
+const base={region:'Thailand',adults:2,children:1,infants:0,ages:'16',stops:[{city:'Phuket',nights:2}],services:[{day:2,name:'Phuket City Tour + Tiger Kingdom (Medium Tiger)'}]};
+draft={region:'Thailand'};
+assert.equal(familyTiger(base),true);assert.equal(familyTiger({...base,ages:'17'}),false);assert.equal(familyTiger({...base,ages:''}),true);
+let lines=automaticLines(base,{arrival:'2027-01-01',ages:'16'});
+assert.equal(lines.map(l=>l.rateId).join(','),'car,smallest');
+assert.equal(lines[1].label,'Tiger Kingdom · Smallest tiger ticket');
+lines=automaticLines({...base,ages:'17'},{arrival:'2027-01-01'});
+assert.equal(lines.map(l=>l.rateId).join(','),'car,medium');
+assert.equal(automaticLines({...base,stops:[{city:'Pattaya',nights:2}],services:[{day:2,name:'Tiger Park (Big Tiger) ticket'}]},{arrival:'2027-01-01'})[0].rateId,'p-small');
+draft={...base,arrival:'2027-01-01',lines:[fromRate(medium,2,'Tiger Park Medium tiger'),fromRate(vehicle,2)]};locked=false;
+enforceFamilyTigerLines();assert.equal(draft.lines[0].rateId,'smallest');assert.equal(draft.lines[1].rateId,'car');
+assert(!tigerTicketRate(vehicle));assert(!tigerTicketRate({name:'Tiger Cave temple',category:'Activity'}));
+`,{assert});
+console.log('Family tiger ticket category, mixed ages, adult-only and transfers verified.');

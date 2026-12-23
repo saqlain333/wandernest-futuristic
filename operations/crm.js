@@ -270,6 +270,35 @@ function getRate(id){
   }
   return rateIndex.get(id);
 }
+function familyTiger(trip){
+  const n=Number(trip.children)||0;
+  const ages=String(trip.ages||'').split(',').map(x=>x.trim()).filter(Boolean);
+  return Number(trip.infants)>0||n>0&&(ages.length!==n||ages.some(a=>!/^\d{1,2}$/.test(a)||Number(a)<=16||Number(a)>17));
+}
+const tigerTierSlots=new Set(['hkt-272','hkt-273','hkt-274','hkt-275','hkt-276','hkt-277','hkt-278','hkt-279','hkt-280']);
+function tigerTicketRate(r){
+  return r.category==='Activity'&&(tigerTierSlots.has(r.slot)||/\b(?:tiger (?:park|kingdom|smallest|small|medium|big|large|giant|newborn)|(?:smallest|small|medium|big|large|giant|newborn) tiger)\b/i.test(r.name||''));
+}
+function smallestTigerRate(r){
+  return r.basis==='Person'&&tigerTicketRate(r)&&(r.slot==='hkt-277'||(!tigerTierSlots.has(r.slot)&&/\bsmallest\b/i.test(r.name)&&!/\b(?:small|medium|big|large|giant|newborn)\b/i.test(r.name)));
+}
+function familyTigerLabel(name){
+  return (/tiger park/i.test(name)?'Tiger Park':'Tiger Kingdom')+' · Smallest tiger ticket';
+}
+function enforceFamilyTigerLines(){
+  if(!draft||locked||!familyTiger(draft)||country(draft.region)!=='Thailand')return;
+  draft.lines=draft.lines.map(l=>{
+    const r=getRate(l.rateId);
+    if(!r||!tigerTicketRate(r))return l;
+    const label=familyTigerLabel(l.label||r.name);
+    if(smallestTigerRate(r))return {...l,label};
+    const date=offset(draft.arrival,l.day-1);
+    const candidates=db.rates.filter(x=>smallestTigerRate(x)&&x.supplier===r.supplier&&x.region===r.region&&x.city===r.city);
+    const valid=candidates.filter(x=>(!x.start||date&&x.start<=date)&&(!x.end||date&&x.end>=date));
+    if(valid.length===1)return {...fromRate(valid[0],l.day,label),qty:l.qty};
+    return {...l,name:label,label,rateId:'',rate:'',child:'',infant:'',basis:'Person'};
+  });
+}
 function fromRate(r,day,label=''){
   const {name,child,infant,basis,category,supplier,currency,rate,city}=r;
   if(!label)label=name.replace(/\s*=\s*[\d,]+(\s*\/pax)?/ig,'').replace(/\s*\d{2,}\s*,\s*\d{2,}/g,'').slice(0,220);
@@ -407,6 +436,7 @@ function markChanged(){
   dirty=true;$('dirty').textContent='Unsaved changes';calculate(false);
 }
 function calculate(immediate){
+  enforceFamilyTigerLines();
   const version=++seq;
   clearTimeout(timer);
   $('review').innerHTML='<span class="muted">Calculating…</span>';
@@ -571,6 +601,7 @@ function rateRows(picking=false){
   const rows=db.rates.filter(x=>
     (!region||region==='All destinations'||(picking?rateInTrip(x,draft):x.region===region))&&
     (kind==='All services'||x.category===kind)&&
+    (!picking||country(draft.region)!=='Thailand'||!familyTiger(draft)||!tigerTicketRate(x)||smallestTigerRate(x))&&
     (!picking||!hotelStay||(x.category==='Hotel'&&x.city?.toLowerCase()===hotelStay.city.toLowerCase()&&
       (!x.start||x.start<=offset(draft.arrival,cartDay-1))&&(!x.end||x.end>=offset(draft.arrival,cartDay-1))&&
       (!x.bookingStart||x.bookingStart<=db.today)&&(!x.bookingEnd||x.bookingEnd>=db.today)))&&
@@ -1276,7 +1307,7 @@ function phuketServices(plan,x){
   const serviceCity=departure?route.split(' → ')[0]:city;
   const tiger=/\b(?:tiger kingdom|tiger park|tiger medium|tiger big|tiger smallest)\b/.test(n);
   const tigerTicket=()=>{
-    const tier=/smallest/.test(n)?277:/medium/.test(n)?273:/\bbig\b/.test(n)?274:/\bsmall\b/.test(n)?272:0;
+    const tier=familyTiger(plan)||/smallest/.test(n)?277:/medium/.test(n)?273:/\bbig\b/.test(n)?274:/\bsmall\b/.test(n)?272:0;
     if(tier)add('hkt-'+tier,(/tiger park/.test(n)?'Tiger Park':'Tiger Kingdom')+' · '+({277:'Smallest',273:'Medium',274:'Big',272:'Small'}[tier])+' tiger ticket');
     else missing('Tiger ticket · select tiger tier');
   };
@@ -1436,8 +1467,16 @@ function phuketServices(plan,x){
   return null;
 }
 function pricingServices(plan,values){
+  plan={...plan,ages:values.ages||plan.ages||''};
   if(plan.region!=='Thailand')return plan.services;
-  const groups=plan.services.map(x=>phuketServices(plan,x)||thaiService(plan,x,values));
+  const groups=plan.services.map(x=>(phuketServices(plan,x)||thaiService(plan,x,values)).map(y=>({...y})));
+  if(familyTiger(plan))for(const group of groups)for(const x of group){
+    if(x.hktKey&&tigerTierSlots.has(x.hktKey)){x.hktKey='hkt-277';x.name=familyTigerLabel(x.name);}
+    else if((x.category==='Activity'||!x.category)&&tigerTicketRate({category:'Activity',name:x.name})&&
+      !/\b(?:transfer|pickup|pick up|drop|vehicle|disposal|city tour|dolphin|rock|enroute|airport|cave)\b/i.test(x.name)&&!x.hktKey){
+      x.name=familyTigerLabel(x.name);x.category='Activity';x.basis='Person';
+    }
+  }
   const explicit=new Set(groups.filter(g=>g.length===1&&g[0].thaiKey).map(g=>g[0].day+'|'+g[0].thaiKey));
   const generated=new Set();
   return groups.flatMap(g=>g.filter(x=>{
@@ -1498,6 +1537,12 @@ function automaticRate(plan,x,arrival){
   const region=plan.region,cat=serviceCategory(x.name),name=cleanService(x.name);
   if(cat==='Airport'&&/\b(?:pickup|pick up|arrival)\b/.test(name)&&/\b(?:drop|departure)\b/.test(name))return null;
   const regionRates=db.rates.filter(r=>country(r.region)===region);
+  if(region==='Thailand'&&familyTiger(plan)&&/smallest/i.test(x.name)&&tigerTicketRate({category:'Activity',name:x.name})){
+    const area=thaiRateArea(dayRoute(plan,x.day));
+    const local=regionRates.filter(r=>smallestTigerRate(r)&&(r.region===area||r.region==='Thailand'&&thaiRateArea(r.city)===area));
+    const date=offset(arrival,x.day-1),valid=local.filter(r=>(!r.start||date&&r.start<=date)&&(!r.end||date&&r.end>=date));
+    return valid.length===1?valid[0]:null;
+  }
   const slot=region==='Bali'?baliSlot(x):'';
   let candidates=[];
   if(region==='Thailand'&&!x.thaiKey&&['Airport','Inter-hotel'].includes(cat)){
@@ -1579,6 +1624,7 @@ function missingAutomaticRates(plan,values){
       plan.services.some(y=>y.day===x.day&&serviceCategory(y.name)==='Disposal'&&automaticRate(plan,y,values.arrival))));
 }
 function automaticLines(plan,values){
+  plan={...plan,ages:values.ages||plan.ages||''};
   const matched=pricingServices(plan,values).map(x=>({x,rate:automaticRate(plan,x,values.arrival)}));
   const lines=matched.map(({x,rate})=>{
     if(rate){const line=fromRate(rate,x.day,x.name.replace(/^Suggested:\s*/i,''));
@@ -1707,7 +1753,7 @@ function requestFields(f){
     select('Package','scope',f.scope||scopes[1],scopes);
 }
 function detailsFrom(f){
-  return {...(f.existingId?{id:f.existingId}:{}),arrival:f.arrival||'',follow:f.follow||'',source:f.source||'',enquiry:f.text||'',
+  return {...(f.existingId?{id:f.existingId}:{}),arrival:f.arrival||'',follow:f.follow||'',source:f.source||'',enquiry:f.text||'',ages:f.ages||'',
     airportMode:f.airportMode||'',hotelMode:f.hotelMode||'',tourMode:f.tourMode||'',scope:f.scope||''};
 }
 function intake(ai,f={}){
@@ -1721,6 +1767,7 @@ function intake(ai,f={}){
     ${field('Arrival','arrival',f.arrival,'date')+field('Follow-up','follow',f.follow,'date')}
     ${field('Number of pax','pax',f.pax??'','number','wide','Total guests, including children and infants')}
     ${field('Children','children',f.children??'','number','','Optional')+field('Infants','infants',f.infants??'','number','','Optional')}
+    ${field('Child ages','ages',f.ages||'','text','wide','e.g. 5, 16 (comma separated)')}
     <small class="wide" id="paxHelp">Your total overrides the query. Leave blank to use the itinerary count.</small>
     ${requestFields(f)}
     <label class="wide">Import itinerary PDF<input id="queryFile" type="file" accept=".pdf,application/pdf"></label>
@@ -1852,8 +1899,8 @@ function reviewPlan(plan,values,ai){
   const nights=validatePlan(plan);
   plan={...plan,services:pricingServices(plan,values)};
   lastInput={ai,values};
-  const choices=plan.services.map(x=>matchingRates(plan.region,x.name));
-  const preferred=plan.services.map(x=>automaticRate(plan,x,values.arrival)?.id||'');
+  const choices=plan.services.map(x=>matchingRates(plan.region,x.name).filter(r=>!familyTiger({...plan,ages:values.ages||plan.ages})||!tigerTicketRate(r)||smallestTigerRate(r)));
+  const preferred=plan.services.map(x=>automaticRate({...plan,ages:values.ages||plan.ages},x,values.arrival)?.id||'');
   preferred.forEach((id,i)=>{const r=db.rates.find(r=>r.id===id);if(r&&!choices[i].some(v=>v.id===id))choices[i].unshift(r);});
   show('Review itinerary',`<div class="pair"><b>${esc(routeText(plan))}</b>${btn('Edit request','backInput')}</div>
     <small>${esc([agentBy(values.agentId)?.agency,values.scope,values.airportMode&&'Airport · '+values.airportMode,values.hotelMode&&'Hotel · '+values.hotelMode,values.tourMode&&'Tours · '+values.tourMode].filter(Boolean).join(' / '))}</small>

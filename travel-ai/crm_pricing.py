@@ -186,6 +186,27 @@ def standard_thai_fleet(fleet, phuket=False):
     return None
 
 
+TIGER_TIER_SLOTS = {f'hkt-{n}' for n in range(272,281)}
+TIGER_TICKET = re.compile(r'\b(?:tiger (?:park|kingdom|smallest|small|medium|big|large|giant|newborn)|(?:smallest|small|medium|big|large|giant|newborn) tiger)\b',re.I)
+OTHER_TIER = re.compile(r'\b(?:small|medium|big|large|giant|newborn)\b',re.I)
+
+
+def family_tiger(job):
+    ages=[a.strip() for a in job.ages.split(',') if a.strip()]
+    return bool(job.infants or job.children and (len(ages)!=job.children or
+        any(not a.isdigit() or len(a)>2 or int(a)<=16 or int(a)>17 for a in ages)))
+
+
+def tiger_ticket(service):
+    return service.category=='Activity' and (getattr(service,'slot','') in TIGER_TIER_SLOTS or TIGER_TICKET.search(service.name))
+
+
+def smallest_tiger(service):
+    slot=getattr(service,'slot','')
+    return service.basis=='Person' and tiger_ticket(service) and (slot=='hkt-277' or
+        slot not in TIGER_TIER_SLOTS and re.search(r'\bsmallest\b',service.name,re.I) and not OTHER_TIER.search(service.name))
+
+
 def calculate(job, catalogue, today=None):
     """Resolve linked services from the authoritative tariff, never browser totals."""
     today = today or date.today()
@@ -255,6 +276,10 @@ def calculate(job, catalogue, today=None):
     total = D(0)
     for i,(line,s) in enumerate(services):
         issues = []
+        if job.region in THAI_REGIONS and family_tiger(job) and (tiger_ticket(s) or tiger_ticket(line) or s.category=='Activity' and TIGER_TICKET.search(line.label)):
+            if not smallest_tiger(s) or line.label and OTHER_TIER.search(line.label):
+                issues.append('Family tiger visit: select Smallest Tiger tickets for every guest.')
+
         included = (job.region==BALI and s.category=='Inter-hotel' and not line.separate
                     and line.day in disposal_days)
         start = date.fromisoformat(job.arrival)+timedelta(days=line.day-1) if job.arrival else None
@@ -329,6 +354,8 @@ def calculate(job, catalogue, today=None):
             issues.append('Use one disposal row per day')
         detail, value, converted = '', None, None
         try:
+            if any(i.startswith('Family tiger visit:') for i in issues):
+                raise ValueError()
             if isinstance(s,Rate) and s.category=='Hotel' and s.source.startswith('Hotel contract · ') and any(
                     'validity' in i or 'stay dates' in i or 'Booking date' in i or
                     'wholesale contract' in i or 'room limit' in i for i in issues):
@@ -389,7 +416,8 @@ def calculate(job, catalogue, today=None):
                 detail=f'{line.qty} × {s.rate}'
             converted=money(value*fx_rate(job,s.currency)) if value else D('0.00')
         except (ValueError,InvalidOperation):
-            issues.append('Missing rate or capacity' if value is None else 'Set exchange rate for '+s.currency)
+            if not any(i.startswith('Family tiger visit:') for i in issues):
+                issues.append('Missing rate or capacity' if value is None else 'Set exchange rate for '+s.currency)
         if converted is not None:
             total+=converted
             categories[s.category]=categories.get(s.category,D(0))+converted
